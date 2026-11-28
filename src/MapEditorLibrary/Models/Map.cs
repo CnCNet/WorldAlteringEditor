@@ -46,7 +46,7 @@ public sealed class ScriptingChangedEventArgs : EventArgs
 
 public class Map : IMap
 {
-    public const int MaxTubes = 127;
+    public const int MaxTubes = 128;
     public const int TileBufferSize = 600; // for now
 
     public event EventHandler HousesChanged;
