@@ -1628,10 +1628,18 @@ public class MapView : IMapView, IMapScreenCropper
         const int InitialHeight = 3; // TS engine assumes the first cell to be at this height
         const double HeightAddition = 4.5; // TS engine adds this specified map height <3
 
-        int x = (int)(Map.LocalSize.X * Constants.CellSizeX);
-        int y = (int)(Map.LocalSize.Y - InitialHeight) * Constants.CellSizeY + Constants.MapYBaseline;
-        int width = (int)(Map.LocalSize.Width * Constants.CellSizeX);
-        int height = (int)((Map.LocalSize.Height + HeightAddition) * Constants.CellSizeY);
+        // Match Tiberian Sun's MapClass::Set_Local_Dimensions before converting to pixels.
+        var mapBounds = new Rectangle(0, 0, Map.Size.X, Map.Size.Y);
+        var localSize = Rectangle.Intersect(Map.LocalSize, mapBounds);
+        localSize.X = Math.Max(localSize.X, 2);
+        localSize.Y = Math.Max(localSize.Y, 2);
+        localSize.Width = Math.Min(localSize.Width, mapBounds.Width - localSize.X - 2);
+        localSize.Height = Math.Min(localSize.Height, mapBounds.Height - localSize.Y - 6);
+
+        int x = localSize.X * Constants.CellSizeX;
+        int y = (localSize.Y - InitialHeight) * Constants.CellSizeY + Constants.MapYBaseline;
+        int width = localSize.Width * Constants.CellSizeX;
+        int height = (int)((localSize.Height + HeightAddition) * Constants.CellSizeY);
 
         return new Rectangle(x, y, width, height);
     }
