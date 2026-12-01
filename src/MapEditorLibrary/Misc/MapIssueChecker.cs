@@ -161,7 +161,7 @@ public static class MapIssueChecker
                     "The human player's house does not have the \"Player-Controlled\" flag checked."));
         }
 
-        // Check for more than 127 tunnel tubes
+        // Check for too many tunnel tubes
         if (map.Tubes.Count > Map.MaxTubes)
         {
             issueList.Add(string.Format(Translate(map, "CheckForIssues.MaxTubesExceeded",
