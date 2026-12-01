@@ -95,9 +95,9 @@ public class VxlRenderer
             {
                 for (int y = 0; y < section.SizeY; y++)
                 {
-                    foreach (Voxel voxel in section.Spans[x, y].Voxels)
+                    foreach (Voxel voxel in section.GetSpanVoxels(x, y))
                     {
-                        Vector3 position = new Vector3(voxel.X, voxel.Y, voxel.Z);
+                        Vector3 position = new Vector3(x, y, voxel.Z);
                         Vector3 transformedPosition = Vector3.Transform(position, sectionTransform);
 
                         byte colorIndex =

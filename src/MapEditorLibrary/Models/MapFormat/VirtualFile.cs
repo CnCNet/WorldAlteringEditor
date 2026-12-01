@@ -113,6 +113,17 @@ public class VirtualFile : Stream
         isBufferInitialized = true;
     }
 
+    /// <summary>
+    /// Releases the in-memory copies of the file contents.
+    /// Only call this for a file that has been fully parsed and will not be read again.
+    /// </summary>
+    protected void ReleaseFileData()
+    {
+        buff = null;
+        isBufferInitialized = false;
+        BaseStream = null;
+    }
+
     public byte[] Read(int numBytes)
     {
         var ret = new byte[numBytes];

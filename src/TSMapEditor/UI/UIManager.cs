@@ -155,7 +155,7 @@ class UIManager : XNAControl, IWindowParentControl, IMapSaveHandler
         mapUI.TileInfoDisplay = tileInfoDisplay;
 
         InitNotificationManager();
-        windowController.Initialize(map, editorState, notificationManager, mapUI);
+        windowController.Initialize(map, editorState, notificationManager, mapUI, RestartMCPServer, ApplyDisplaySettings);
 
         topBarMenu = new TopBarMenu(WindowManager, mutationManager, mapUI, map, windowController);
         topBarMenu.Width = editorSidebar.Width;
@@ -274,6 +274,40 @@ class UIManager : XNAControl, IWindowParentControl, IMapSaveHandler
         mcpServer = null;
     }
 
+    private bool displayModeChangePending;
+
+    private void PerformPendingDisplayModeChange()
+    {
+        displayModeChangePending = false;
+
+        bool wantBorderless = UserSettings.Instance.FullscreenWindowed;
+        if (wantBorderless == Game.Window.IsBorderless)
+            return;
+
+        ToggleFullscreen_Triggered(this, EventArgs.Empty);
+
+        // The native cursor is lost when the window mode and graphics device change, so restore it.
+        string cursorPath = System.IO.Path.Combine(Environment.CurrentDirectory, "Content", "cursor.cur");
+        if (System.IO.File.Exists(cursorPath))
+            WindowManager.Cursor.LoadNativeCursor(cursorPath);
+        Game.IsMouseVisible = true;
+    }
+
+    private void ApplyDisplaySettings()
+    {
+        // Switching the window mode from inside a button click handler is unreliable,
+        // so only request it here and perform the switch on the next update.
+        bool wantBorderless = UserSettings.Instance.FullscreenWindowed;
+        if (wantBorderless != Game.Window.IsBorderless)
+            displayModeChangePending = true;
+    }
+
+    private void RestartMCPServer()
+    {
+        StopMCPServer();
+        StartMCPServer();
+    }
+
     private void SetInitialDisplayMode()
     {
         if (InitialDisplayModeSet)
@@ -298,6 +332,13 @@ class UIManager : XNAControl, IWindowParentControl, IMapSaveHandler
         RefreshRenderResolution();
         WindowManager.CenterOnScreen();
         WindowManager.SetBorderlessMode(borderless);
+
+        if (borderless)
+        {
+            // Make sure the borderless window sits exactly on the screen it was created on.
+            form.WindowState = System.Windows.Forms.FormWindowState.Normal;
+            form.Location = screen.Bounds.Location;
+        }
 
         foreach (var child in Children)
         {
@@ -350,6 +391,7 @@ class UIManager : XNAControl, IWindowParentControl, IMapSaveHandler
             WindowManager.InitGraphicsMode(screen.Bounds.Width, screen.Bounds.Height, true);
             WindowManager_WindowSizeChangedByUser(this, EventArgs.Empty);
             WindowManager.CenterOnScreen();
+            form.Location = screen.Bounds.Location;
 #endif
         }
     }
@@ -951,6 +993,9 @@ class UIManager : XNAControl, IWindowParentControl, IMapSaveHandler
     public override void Update(GameTime gameTime)
     {
         base.Update(gameTime);
+
+        if (displayModeChangePending)
+            PerformPendingDisplayModeChange();
 
         if (mapLoadDarkeningPanel != null)
         {

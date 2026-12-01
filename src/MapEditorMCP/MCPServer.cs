@@ -29,6 +29,7 @@ public sealed class MCPServer : IDisposable
         IMapScreenCropper mapScreenCropper, IEditorViewController viewController, IMapSaveHandler saveHandler, int port)
     {
         this.windowManager = windowManager;
+        this.map = map;
         hostServices = new EditorHostServices(viewController, saveHandler);
         mapFacade = new MapFacade(map, mutationManager, mutationTarget);
         scriptingFacade = new ScriptingFacade(map, mutationManager, mutationTarget);
@@ -39,6 +40,7 @@ public sealed class MCPServer : IDisposable
     public string ServerURL { get; private set; }
 
     private readonly WindowManager windowManager;
+    private readonly Map map;
     private readonly MapFacade mapFacade;
     private readonly ScriptingFacade scriptingFacade;
     private readonly IMapScreenCropper mapScreenCropper;
@@ -57,6 +59,9 @@ public sealed class MCPServer : IDisposable
         if (httpServer != null)
             return;
 
+        // A previous server instance stops screen capture requests when it is disposed. Re-enable them for this one.
+        mapScreenCropper.ResumeScreenCropRequests();
+
         var loggerFactory = new MapEditorMcpLogger();
         var services = new ServiceCollection();
         services.AddSingleton<ILoggerFactory>(loggerFactory);
@@ -65,13 +70,15 @@ public sealed class MCPServer : IDisposable
         services.AddSingleton(scriptingFacade);
         services.AddSingleton(mapScreenCropper);
         services.AddSingleton(hostServices);
+        services.AddSingleton(map);
         services.AddSingleton(new GameThreadDispatcher(windowManager, shutdownCancellationTokenSource.Token));
         services
             .AddMcpServer(options => options.Filters.Request.CallToolFilters.Add(next => (request, requestCancellationToken) =>
                 InvokeToolWithDetailedErrors(next, request, requestCancellationToken)))
             .WithTools<MapTools>()
             .WithTools<ScriptingTools>()
-            .WithTools<EditorTools>();
+            .WithTools<EditorTools>()
+            .WithTools<MapControlTools>();
 
         serviceProvider = services.BuildServiceProvider();
         httpServer = new LoopbackHttpServer(port, boundPort =>

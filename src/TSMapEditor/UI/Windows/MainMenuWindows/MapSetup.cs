@@ -5,6 +5,7 @@ using System.IO;
 using TSMapEditor.Rendering;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime;
 using MapEditorLibrary;
 using MapEditorLibrary.CCEngine;
 using MapEditorLibrary.Initialization;
@@ -161,6 +162,11 @@ public class MapSetup
 
         var uiManager = new UIManager(windowManager, LoadedMap, theaterGraphics, editorGraphics);
         windowManager.AddAndInitializeControl(uiManager);
+
+        // Loading the theater graphics produces a lot of short-lived data, much of it on the large object heap.
+        // Compact the heap once so that the freed memory is returned to the OS instead of staying committed.
+        GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
 
         const int margin = 60;
         string errorList = string.Join("\r\n\r\n", mapLoadErrors);

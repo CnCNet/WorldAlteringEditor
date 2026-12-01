@@ -117,6 +117,8 @@ public class MapUI : XNAControl, ICursorActionTarget, IMutationTarget, IMapScree
 
     public void StopScreenCropRequests() => mapView.StopScreenCropRequests();
 
+    public void ResumeScreenCropRequests() => mapView.ResumeScreenCropRequests();
+
     #region Camera control for MCP
 
     /// <summary>

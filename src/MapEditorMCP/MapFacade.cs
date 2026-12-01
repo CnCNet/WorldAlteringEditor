@@ -647,6 +647,276 @@ internal class MapFacade
             .ToList();
     }
 
+    public List<MapHouseInfo> CreateHouse(string houseName, string countryName, string color)
+    {
+        string name = houseName?.Trim();
+        if (string.IsNullOrEmpty(name))
+            throw new MapFacadeValidationException("A house name must be provided.");
+
+        if (map.GetHouses().Exists(h => string.Equals(h.ININame, name, StringComparison.OrdinalIgnoreCase)))
+            throw new MapFacadeValidationException($"A house named '{name}' already exists.");
+
+        string countryIniName = countryName?.Trim();
+        HouseType houseType = map.FindHouseType(countryIniName) ??
+            throw new MapFacadeValidationException($"Country '{countryName}' does not exist. Use the houseTypeName values returned by get_houses.");
+
+        RulesColor rulesColor = map.Rules.Colors.Find(c => string.Equals(c.Name, color?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (rulesColor == null)
+        {
+            string validColors = string.Join(", ", map.Rules.Colors.Select(c => c.Name));
+            throw new MapFacadeValidationException($"Color '{color}' is not defined in the rules. Valid colors: {validColors}.");
+        }
+
+        var house = new House(name, houseType)
+        {
+            Credits = 0,
+            Edge = "West",
+            IQ = 0,
+            PercentBuilt = 100,
+            PlayerControl = false,
+            TechLevel = Constants.MaxHouseTechLevel,
+            ID = map.GetHouses().Count,
+            Country = houseType.ININame,
+            Color = rulesColor.Name,
+            XNAColor = rulesColor.XNAColor
+        };
+
+        house.Allies = [house];
+        map.AddHouse(house);
+
+        return GetHouses();
+    }
+
+    public List<MapHouseInfo> SetHouseColors(List<MapHouseColorAssignment> assignments)
+    {
+        if (assignments == null || assignments.Count == 0)
+            throw new MapFacadeValidationException("At least one house color assignment must be provided.");
+
+        var changes = new List<HouseColorChange>();
+        var seenHouses = new HashSet<House>();
+
+        foreach (var assignment in assignments)
+        {
+            House house = map.GetHouses().Find(h => string.Equals(h.ININame, assignment.HouseName?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (house == null)
+                throw new MapFacadeValidationException($"House '{assignment.HouseName}' does not exist. Use get_houses to list the houses on this map.");
+
+            if (!seenHouses.Add(house))
+                throw new MapFacadeValidationException($"House '{house.ININame}' is listed more than once.");
+
+            RulesColor color = map.Rules.Colors.Find(c => string.Equals(c.Name, assignment.Color?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (color == null)
+            {
+                string validColors = string.Join(", ", map.Rules.Colors.Select(c => c.Name));
+                throw new MapFacadeValidationException($"Color '{assignment.Color}' is not defined in the rules. Valid colors: {validColors}.");
+            }
+
+            if (house.Color == color.Name && house.XNAColor == color.XNAColor)
+                continue;
+
+            changes.Add(new HouseColorChange(house, house.Color, house.XNAColor, color.Name, color.XNAColor));
+        }
+
+        if (changes.Count == 0)
+            throw new MapFacadeValidationException("All of the given houses already have the requested colors.");
+
+        PerformMCPMutation(new SetHouseColorsMutation(mutationTarget, changes), "set_house_colors", Enumerable.Empty<MapTile>());
+
+        return GetHouses();
+    }
+
+    public List<MapHouseInfo> SetHouseAllies(string houseName, List<string> allyNames, bool mutual)
+    {
+        if (string.IsNullOrWhiteSpace(houseName))
+            throw new MapFacadeValidationException("A house name must be provided.");
+        if (allyNames == null)
+            throw new MapFacadeValidationException("An ally list must be provided. Use an empty list for no allies besides the house itself.");
+
+        House FindHouse(string name)
+        {
+            House found = map.GetHouses().Find(h => string.Equals(h.ININame, name?.Trim(), StringComparison.OrdinalIgnoreCase));
+            return found ?? throw new MapFacadeValidationException($"House '{name}' does not exist. Use get_houses to list the houses on this map.");
+        }
+
+        House house = FindHouse(houseName);
+        var newAllies = new List<House> { house };
+        foreach (string allyName in allyNames)
+        {
+            House ally = FindHouse(allyName);
+            if (!newAllies.Contains(ally))
+                newAllies.Add(ally);
+        }
+
+        var changes = new List<HouseAlliesChange>();
+        if (!newAllies.SequenceEqual(house.Allies))
+            changes.Add(new HouseAlliesChange(house, new List<House>(house.Allies), newAllies));
+
+        if (mutual)
+        {
+            foreach (House other in map.GetHouses())
+            {
+                if (other == house)
+                    continue;
+
+                var otherAllies = new List<House>(other.Allies);
+                bool shouldBeAllied = newAllies.Contains(other);
+                bool isAllied = otherAllies.Contains(house);
+                if (shouldBeAllied == isAllied)
+                    continue;
+
+                if (shouldBeAllied)
+                    otherAllies.Add(house);
+                else
+                    otherAllies.Remove(house);
+
+                changes.Add(new HouseAlliesChange(other, new List<House>(other.Allies), otherAllies));
+            }
+        }
+
+        if (changes.Count == 0)
+            return GetHouses();
+
+        PerformMCPMutation(new SetHouseAlliesMutation(mutationTarget, changes), "set_house_allies", Enumerable.Empty<MapTile>());
+        return GetHouses();
+    }
+
+    public MCPMapEditResult SetCellTags(string tagNameOrId, List<MapCellCoordinate> cells, bool remove)
+    {
+        if (cells == null || cells.Count == 0)
+            throw new MapFacadeValidationException("At least one cell coordinate must be provided.");
+        if (cells.Count > MaxMapOperationCellCount)
+            throw new MapFacadeValidationException($"At most {MaxMapOperationCellCount} cell coordinates can be set in one call.");
+
+        Tag tag = null;
+        if (!remove)
+            tag = ResolveAttachedTag(tagNameOrId);
+
+        var distinctCoords = new List<Point2D>();
+        var seen = new HashSet<Point2D>();
+        for (int i = 0; i < cells.Count; i++)
+        {
+            MapCellCoordinate cell = cells[i];
+            if (cell == null)
+                throw new MapFacadeValidationException($"Cell coordinate {i} cannot be null.");
+
+            var coords = new Point2D(cell.X, cell.Y);
+            if (map.GetTile(coords) == null)
+                throw new MapFacadeValidationException($"Cell coordinate {i} at ({cell.X}, {cell.Y}) is outside the map.");
+
+            if (seen.Add(coords))
+                distinctCoords.Add(coords);
+        }
+
+        var changes = new List<CellTagChange>();
+        foreach (Point2D coords in distinctCoords)
+        {
+            Tag oldTag = map.GetTile(coords).CellTag?.Tag;
+            if (oldTag == tag)
+                continue;
+
+            changes.Add(new CellTagChange(coords, oldTag, tag));
+        }
+
+        if (changes.Count == 0)
+            return new MCPMapEditResult(mutationManager.Revision, new List<CellInfo>());
+
+        PerformMCPMutation(new SetCellTagsMutation(mutationTarget, changes), "set_cell_tags", changes.Select(c => c.Coords));
+        return new MCPMapEditResult(mutationManager.Revision, new List<CellInfo>());
+    }
+
+    public List<MapCellTagInfo> GetCellTags(string tagNameOrId = null)
+    {
+        Tag filter = string.IsNullOrWhiteSpace(tagNameOrId) ? null : ResolveAttachedTag(tagNameOrId);
+
+        return map.CellTags
+            .Where(cellTag => filter == null || cellTag.Tag == filter)
+            .OrderBy(cellTag => cellTag.Position.Y)
+            .ThenBy(cellTag => cellTag.Position.X)
+            .Select(cellTag => new MapCellTagInfo(cellTag.Position.X, cellTag.Position.Y, cellTag.Tag.ID, cellTag.Tag.Name))
+            .ToList();
+    }
+
+    public List<MapHouseInfo> SetHousePlayerControl(List<string> houseNames, bool playerControl)
+    {
+        if (houseNames == null || houseNames.Count == 0)
+            throw new MapFacadeValidationException("At least one house name must be provided.");
+
+        var changes = new List<HousePlayerControlChange>();
+        var seenHouses = new HashSet<House>();
+
+        foreach (string houseName in houseNames)
+        {
+            House house = map.GetHouses().Find(h => string.Equals(h.ININame, houseName?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (house == null)
+                throw new MapFacadeValidationException($"House '{houseName}' does not exist. Use get_houses to list the houses on this map.");
+
+            if (!seenHouses.Add(house))
+                throw new MapFacadeValidationException($"House '{house.ININame}' is listed more than once.");
+
+            if (house.PlayerControl == playerControl)
+                continue;
+
+            changes.Add(new HousePlayerControlChange(house, house.PlayerControl, playerControl));
+        }
+
+        if (changes.Count == 0)
+            return GetHouses();
+
+        PerformMCPMutation(new SetHousePlayerControlMutation(mutationTarget, changes), "set_house_player_control", Enumerable.Empty<MapTile>());
+        return GetHouses();
+    }
+
+    public List<MapBaseNodeInfo> GetBaseNodes(string houseName = null)
+    {
+        string normalizedHouse = houseName?.Trim();
+
+        return map.GetHouses()
+            .Where(house => string.IsNullOrWhiteSpace(normalizedHouse) || string.Equals(house.ININame, normalizedHouse, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(house => house.BaseNodes.Select((node, index) => new MapBaseNodeInfo(house.ININame, index, node.StructureTypeName, node.Position.X, node.Position.Y)))
+            .ToList();
+    }
+
+    public int DeleteBaseNodes(List<string> houseNames, List<string> buildingTypes)
+    {
+        var houseFilter = houseNames == null || houseNames.Count == 0
+            ? null
+            : new HashSet<string>(houseNames.Select(name => name?.Trim()), StringComparer.OrdinalIgnoreCase);
+        var typeFilter = buildingTypes == null || buildingTypes.Count == 0
+            ? null
+            : new HashSet<string>(buildingTypes.Select(name => name?.Trim()), StringComparer.OrdinalIgnoreCase);
+
+        if (houseFilter != null)
+        {
+            foreach (string name in houseFilter)
+            {
+                if (!map.GetHouses().Exists(h => string.Equals(h.ININame, name, StringComparison.OrdinalIgnoreCase)))
+                    throw new MapFacadeValidationException($"House '{name}' does not exist. Use get_houses to list the houses on this map.");
+            }
+        }
+
+        var deletions = new List<BaseNodeDeletion>();
+        foreach (House house in map.GetHouses())
+        {
+            if (houseFilter != null && !houseFilter.Contains(house.ININame))
+                continue;
+
+            for (int i = 0; i < house.BaseNodes.Count; i++)
+            {
+                BaseNode node = house.BaseNodes[i];
+                if (typeFilter != null && !typeFilter.Contains(node.StructureTypeName))
+                    continue;
+
+                deletions.Add(new BaseNodeDeletion(house, node, i));
+            }
+        }
+
+        if (deletions.Count == 0)
+            return 0;
+
+        PerformMCPMutation(new DeleteBaseNodesMutation(mutationTarget, deletions), "delete_base_nodes", deletions.Select(d => d.Node.Position));
+        return deletions.Count;
+    }
+
     public List<MapWaypointInfo> GetWaypoints(int? identifier = null)
     {
         if (identifier.HasValue && (identifier.Value < 0 || identifier.Value >= Constants.MaxWaypoint))
@@ -1361,6 +1631,67 @@ internal class MapFacade
         return new MCPMapEditResult(
             mutationManager.Revision,
             new List<CellInfo> { CellInfo.FromMapCell(map, mapTile) });
+    }
+
+    public MCPMapEditResult EditWaypoints(List<int> deleteIdentifiers, List<MapWaypointMove> moves)
+    {
+        deleteIdentifiers ??= new List<int>();
+        moves ??= new List<MapWaypointMove>();
+
+        if (deleteIdentifiers.Count == 0 && moves.Count == 0)
+            throw new MapFacadeValidationException("Give at least one waypoint to delete or move.");
+
+        var seenIdentifiers = new HashSet<int>();
+        var affectedTiles = new List<MapTile>();
+        var deletions = new List<Waypoint>();
+
+        foreach (int identifier in deleteIdentifiers)
+        {
+            if (!seenIdentifiers.Add(identifier))
+                throw new MapFacadeValidationException($"Waypoint {identifier} is listed more than once.");
+
+            Waypoint waypoint = map.Waypoints.Find(w => w.Identifier == identifier);
+            if (waypoint == null)
+                throw new MapFacadeValidationException($"Waypoint {identifier} does not exist on the map.");
+
+            deletions.Add(waypoint);
+            affectedTiles.Add(map.GetTile(waypoint.Position));
+        }
+
+        var moveChanges = new List<WaypointMoveChange>();
+
+        foreach (var move in moves)
+        {
+            if (!seenIdentifiers.Add(move.Identifier))
+                throw new MapFacadeValidationException($"Waypoint {move.Identifier} is listed more than once.");
+
+            Waypoint waypoint = map.Waypoints.Find(w => w.Identifier == move.Identifier);
+            if (waypoint == null)
+                throw new MapFacadeValidationException($"Waypoint {move.Identifier} does not exist on the map.");
+
+            var destination = new Point2D(move.X, move.Y);
+            var destinationTile = map.GetTile(destination);
+            if (destinationTile == null)
+                throw new MapFacadeValidationException($"Cell ({move.X}, {move.Y}) is outside the map.");
+
+            moveChanges.Add(new WaypointMoveChange(waypoint, waypoint.Position, destination));
+            affectedTiles.Add(map.GetTile(waypoint.Position));
+            affectedTiles.Add(destinationTile);
+        }
+
+        PerformMCPMutation(
+            new EditWaypointsMutation(mutationTarget, deletions, moveChanges),
+            "edit_waypoints",
+            affectedTiles.Distinct().ToList());
+
+        return new MCPMapEditResult(
+            mutationManager.Revision,
+            affectedTiles
+                .Distinct()
+                .Select(tile => CellInfo.FromMapCell(map, tile))
+                .OrderBy(cellInfo => cellInfo.Y)
+                .ThenBy(cellInfo => cellInfo.X)
+                .ToList());
     }
 
     public MCPMapEditResult PlaceTerrainObjectsBatch(
