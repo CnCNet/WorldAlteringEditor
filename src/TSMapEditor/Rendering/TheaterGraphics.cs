@@ -1273,24 +1273,28 @@ public class TheaterGraphics : ITheater, ITheaterTileData
 
     public int GetOverlayFrameCount(OverlayType overlayType)
     {
-        if (OverlayTextures[overlayType.Index] == null)
+        var image = OverlayTextures[overlayType.Index];
+        if (image == null)
             return 0;
 
-        int frameCount = OverlayTextures[overlayType.Index].GetFrameCount();
+        int frameCount = image.GetFrameCount();
+        if (image.IsPNG)
+            return frameCount;
+
 
         int lastValidFrame = -1;
 
         // We only consider non-blank frames as valid frames
         for (int i = 0; i < frameCount; i++)
         {
-            var texture = OverlayTextures[overlayType.Index].GetFrame(i);
+            var texture = image.GetFrame(i);
             if (texture != null && texture.Texture != null)
                 lastValidFrame = i;
         }
 
         // No blank overlay frame existed - return the full frame count divided by two (the rest are used up by shadows)
         if (lastValidFrame == frameCount - 1)
-            return OverlayTextures[overlayType.Index].GetFrameCount() / 2;
+            return frameCount / 2;
         else
             return lastValidFrame + 1;
     }
