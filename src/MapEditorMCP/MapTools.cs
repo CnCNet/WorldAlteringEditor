@@ -30,6 +30,50 @@ internal sealed class MapTools
     private readonly GameThreadDispatcher gameThreadDispatcher;
     private readonly IMapScreenCropper mapScreenCropper;
 
+    [McpServerTool(Name = "get_tubes", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Lists directed tunnel tubes with their indices, endpoints, initial facings, direction steps, and the current map revision.")]
+    public Task<MapTubeList> GetTubes(CancellationToken cancellationToken)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(GetTubes)}");
+        return gameThreadDispatcher.InvokeAsync(mapFacade.GetTubes, cancellationToken);
+    }
+
+    [McpServerTool(Name = "place_tube", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false)]
+    [Description("Places a tube from entrance (x,y) along the supplied steps. Set bidirectional to create the reverse tube in the same undo operation. Returns the new revision.")]
+    public async Task<int> PlaceTube(
+        int x, int y,
+        [Description("One direction per cell step. 0=(0,-1), 1=(1,-1), 2=(1,0), 3=(1,1), 4=(0,1), 5=(-1,1), 6=(-1,0), 7=(-1,-1). Omit the -1 terminator.")] List<int> directions,
+        bool bidirectional = false, int? expectedRevision = null, CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(PlaceTube)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.PlaceTube(x, y, directions, bidirectional, expectedRevision), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "delete_tube", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false)]
+    [Description("Deletes one directed tube by index and revision from get_tubes. Returns the new revision. Query again before deleting its reverse.")]
+    public async Task<int> DeleteTube(
+        int index, int expectedRevision, CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(DeleteTube)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.DeleteTube(index, expectedRevision), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
     [McpServerTool(Name = "get_mapping_instructions", ReadOnly = true, OpenWorld = false)]
     [Description("Returns the active mod's AI mapping instructions as Markdown.")]
     public async Task<string> GetMappingInstructions(CancellationToken cancellationToken)

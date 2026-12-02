@@ -71,6 +71,80 @@ internal class MapFacade
     private readonly MutationManager mutationManager;
     private readonly IMutationTarget mutationTarget;
 
+    public MapTubeList GetTubes()
+    {
+        var tubes = map.Tubes.Select((tube, index) => new MapTubeInfo(index, tube.EntryPoint.X, tube.EntryPoint.Y,
+            tube.ExitPoint.X, tube.ExitPoint.Y, (int)tube.UnitInitialFacing,
+            tube.Directions.TakeWhile(direction => direction != TubeDirection.None).Select(direction => (int)direction).ToList())).ToList();
+
+        return new MapTubeList(mutationManager.Revision, tubes);
+    }
+
+    public int PlaceTube(int x, int y, List<int> directions, bool bidirectional, int? expectedRevision)
+    {
+        if (expectedRevision.HasValue)
+            ValidateExpectedRevision(expectedRevision.Value, "placing a tunnel tube");
+
+        if (directions == null || directions.Count == 0 || directions.Count >= MaxMapOperationCellCount)
+            throw new MapFacadeValidationException($"Provide 1 to {MaxMapOperationCellCount - 1} direction steps.");
+
+        if (map.Tubes.Count + (bidirectional ? 2 : 1) > Map.MaxTubes)
+            throw new MapFacadeValidationException($"The placement would exceed the map limit of {Map.MaxTubes} tunnel tubes.");
+
+        var entry = new Point2D(x, y);
+        if (map.GetTile(entry) == null)
+            throw new MapFacadeValidationException($"Invalid tube entrance cell {entry}.");
+
+        var visited = new HashSet<Point2D> { entry };
+        var steps = new List<TubeDirection>(directions.Count + 1);
+        var exit = entry;
+        foreach (int value in directions)
+        {
+            if (value < (int)TubeDirection.First || value > (int)TubeDirection.Max)
+                throw new MapFacadeValidationException($"Invalid tube direction {value}. Expected a value from 0 to 7.");
+
+            var direction = (TubeDirection)value;
+            exit = exit.NextPointFromTubeDirection(direction);
+            if (map.GetTile(exit) == null || !visited.Add(exit))
+                throw new MapFacadeValidationException($"Tube path leaves the map or revisits a cell at {exit}.");
+
+            steps.Add(direction);
+        }
+
+        if (map.Tubes.Exists(tube => tube.EntryPoint == entry || (bidirectional && tube.EntryPoint == exit)))
+            throw new MapFacadeValidationException("A tube already starts at a requested entrance.");
+
+        steps.Add(TubeDirection.None);
+        var tube = new Tube(entry, exit, steps[0], steps);
+        PerformMCPMutation(new PlaceTubeMutation(mutationTarget, tube, bidirectional), "place_tube", visited);
+
+        return mutationManager.Revision;
+    }
+
+    public int DeleteTube(int index, int expectedRevision)
+    {
+        ValidateExpectedRevision(expectedRevision, "deleting a tunnel tube");
+
+        if (index < 0 || index >= map.Tubes.Count)
+            throw new MapFacadeValidationException($"Invalid tube index {index}.");
+
+        var tube = map.Tubes[index];
+        var current = tube.EntryPoint;
+        var cells = new HashSet<Point2D> { current, tube.ExitPoint };
+        foreach (TubeDirection direction in tube.Directions)
+        {
+            if (direction == TubeDirection.None)
+                break;
+
+            current = current.NextPointFromTubeDirection(direction);
+            cells.Add(current);
+        }
+
+        PerformMCPMutation(new DeleteTubeMutation(mutationTarget, tube), "delete_tube", cells);
+
+        return mutationManager.Revision;
+    }
+
     public MapInfo GetMapInfo()
     {
         return new MapInfo(map.LoadedTheaterName, map.Size.X, map.Size.Y, Constants.IsFlatWorld);
@@ -2386,11 +2460,6 @@ internal class MapFacade
 
     private int GetPlaceableOverlayFrameCount(OverlayType overlayType)
     {
-        int overlayFrameCount = mutationTarget.TheaterGraphicsData.GetOverlayFrameCount(overlayType);
-
-        if (overlayFrameCount < 1)
-            return 0;
-
         return mutationTarget.TheaterGraphicsData.GetOverlayFrameCount(overlayType);
     }
 

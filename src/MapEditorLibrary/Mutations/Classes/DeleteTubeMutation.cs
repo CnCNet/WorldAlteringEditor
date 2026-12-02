@@ -10,6 +10,12 @@ public class DeleteTubeMutation : Mutation
         this.cellCoords = cellCoords;
     }
 
+    public DeleteTubeMutation(IMutationTarget mutationTarget, Tube targetTube) : this(mutationTarget, targetTube.EntryPoint)
+    {
+        this.targetTube = targetTube;
+    }
+
+    private readonly Tube targetTube;
     private readonly Point2D cellCoords;
 
     private Tube deletedTube;
@@ -24,7 +30,7 @@ public class DeleteTubeMutation : Mutation
 
     public override void Perform()
     {
-        int index = MutationTarget.Map.Tubes.FindIndex(t => t.EntryPoint == cellCoords || t.ExitPoint == cellCoords);
+        int index = targetTube != null ? Map.Tubes.IndexOf(targetTube) : Map.Tubes.FindIndex(t => t.EntryPoint == cellCoords || t.ExitPoint == cellCoords);
 
         if (index > -1)
         {
