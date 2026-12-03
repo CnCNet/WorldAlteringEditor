@@ -216,7 +216,8 @@ public class CsfFile
         }
         else
         {
-            memoryStream.Position += stringLength;
+            // Strings are stored as UTF-16, so the byte length is twice the character count.
+            memoryStream.Position += stringLength * 2;
         }
 
         if (hasExtra)

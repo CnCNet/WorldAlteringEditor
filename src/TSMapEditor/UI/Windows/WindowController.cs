@@ -1,6 +1,7 @@
 ﻿using MapEditorLibrary.Models;
 using Rampastring.XNAUI.Windowing;
 using System;
+using TSMapEditor.UI;
 using TSMapEditor.Rendering;
 using TSMapEditor.UI.Notifications;
 using TSMapEditor.UI.Windows.MainMenuWindows;
@@ -52,12 +53,14 @@ public class WindowController : XNAWindowController
     public MegamapGenerationOptionsWindow MegamapGenerationOptionsWindow { get; private set; }
     public HistoryWindow HistoryWindow { get; private set; }
     public AboutWindow AboutWindow { get; private set; }
+    public EditorSettingsWindow EditorSettingsWindow { get; private set; }
 
     public WindowController(Rampastring.XNAUI.Windowing.IWindowParentControl windowParentControl) : base(windowParentControl)
     {
     }
 
-    public void Initialize(Map map, EditorState editorState, NotificationManager notificationManager, ICursorActionTarget cursorActionTarget)
+    public void Initialize(Map map, EditorState editorState, NotificationManager notificationManager,
+        ICursorActionTarget cursorActionTarget, Action mcpSettingsChanged, Action displaySettingsChanged)
     {
         BasicSectionConfigWindow = new BasicSectionConfigWindow(WindowParentControl.WindowManager, map);
         RegisterWindow(BasicSectionConfigWindow);
@@ -184,6 +187,9 @@ public class WindowController : XNAWindowController
 
         AboutWindow = new AboutWindow(WindowParentControl.WindowManager);
         RegisterWindow(AboutWindow);
+
+        EditorSettingsWindow = new EditorSettingsWindow(WindowParentControl.WindowManager, mcpSettingsChanged, displaySettingsChanged);
+        RegisterWindow(EditorSettingsWindow);
 
         TeamTypesWindow.TaskForceOpened += TeamTypesWindow_TaskForceOpened;
         TeamTypesWindow.ScriptOpened += TeamTypesWindow_ScriptOpened;

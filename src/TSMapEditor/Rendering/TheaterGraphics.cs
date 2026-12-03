@@ -335,7 +335,8 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                     }
 
                     var tmpFile = new TmpFile(fileName);
-                    tmpFile.ParseFromBuffer(data);
+                    if (!TryParseGraphics(() => tmpFile.ParseFromBuffer(data), "tile", fileName))
+                        continue;
 
                     // Gather individual sub-tiles for this variation of the full tile
                     var tmpImages = new List<MGSubTileImage>();
@@ -437,7 +438,15 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                     continue;
 
                 var shpFile = new ShpFile(shpFileName);
-                shpFile.ParseFromBuffer(data);
+                try
+                {
+                    shpFile.ParseFromBuffer(data);
+                }
+                catch (ShpLoadException ex)
+                {
+                    Logger.Log("Skipping broken terrain object graphics " + shpFileName + ": " + ex.Message);
+                    continue;
+                }
 
                 var palette = TheaterPalette;
                 if (terrainType.SpawnsTiberium)
@@ -521,7 +530,8 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 palette = GetPaletteOrDefault(buildingType.ArtConfig.Palette + Theater.FileExtension[1..] + ".pal", palette, !buildingType.ArtConfig.TerrainPalette);
 
             var shpFile = new ShpFile(loadedShpName);
-            shpFile.ParseFromBuffer(shpData);
+            if (!TryParseGraphics(() => shpFile.ParseFromBuffer(shpData), "building", loadedShpName))
+                continue;
 
             bool affectedByLighting = buildingType.ArtConfig.TerrainPalette && Constants.TerrainPaletteBuildingsAffectedByLighting;
 
@@ -566,7 +576,8 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 }
 
                 var bibShpFile = new ShpFile(loadedShpName);
-                bibShpFile.ParseFromBuffer(shpData);
+                if (!TryParseGraphics(() => bibShpFile.ParseFromBuffer(shpData), "building bib", loadedShpName))
+                    continue;
                 BuildingBibTextures[i] = new ShapeImage(graphicsDevice, bibShpFile, shpData, palette,
                     affectedByLighting, buildingType.ArtConfig.Remapable, spriteSheetPreparation);
             }
@@ -602,7 +613,8 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 continue;
 
             var shpFile = new ShpFile(shpFileName);
-            shpFile.ParseFromBuffer(alphaShapeData);
+            if (!TryParseGraphics(() => shpFile.ParseFromBuffer(alphaShapeData), "alpha image", shpFileName))
+                continue;
             var shapeImage = new ShapeImage(graphicsDevice, shpFile, alphaShapeData, alphaPalette, false);
             AlphaImages.Add(gameObjectType.AlphaImage, shapeImage);
             gameObjectType.AlphaShape = shapeImage;
@@ -648,8 +660,10 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 continue;
             }
 
-            var vxlFile = new VxlFile(vxlData, turretModelName);
-            var hvaFile = new HvaFile(hvaData, turretModelName);
+            VxlFile vxlFile = null;
+            HvaFile hvaFile = null;
+            if (!TryParseGraphics(() => { vxlFile = new VxlFile(vxlData, turretModelName); hvaFile = new HvaFile(hvaData, turretModelName); }, "voxel model", turretModelName))
+                continue;
 
             XNAPalette palette = buildingType.ArtConfig.TerrainPalette ? TheaterPalette : unitPalette;
             if (!string.IsNullOrWhiteSpace(buildingType.ArtConfig.Palette))
@@ -704,8 +718,10 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 continue;
             }
 
-            var vxlFile = new VxlFile(vxlData, barrelModelName);
-            var hvaFile = new HvaFile(hvaData, barrelModelName);
+            VxlFile vxlFile = null;
+            HvaFile hvaFile = null;
+            if (!TryParseGraphics(() => { vxlFile = new VxlFile(vxlData, barrelModelName); hvaFile = new HvaFile(hvaData, barrelModelName); }, "voxel model", barrelModelName))
+                continue;
 
             XNAPalette palette = buildingType.ArtConfig.TerrainPalette ? TheaterPalette : unitPalette;
             if (!string.IsNullOrWhiteSpace(buildingType.ArtConfig.Palette))
@@ -798,7 +814,9 @@ public class TheaterGraphics : ITheater, ITheaterTileData
             }
 
             var shpFile = new ShpFile(loadedShpName);
-            shpFile.ParseFromBuffer(shpData);
+            if (!TryParseGraphics(() => shpFile.ParseFromBuffer(shpData), "animation", loadedShpName))
+                continue;
+
             AnimTextures[i] = new ShapeImage(graphicsDevice, shpFile, shpData, palette,
                 !animType.ArtConfig.IsBuildingAnim, animType.ArtConfig.Remapable || animType.ArtConfig.IsBuildingAnim, spriteSheetPreparation);
         }
@@ -836,7 +854,8 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 continue;
 
             var shpFile = new ShpFile(shpFileName);
-            shpFile.ParseFromBuffer(shpData);
+            if (!TryParseGraphics(() => shpFile.ParseFromBuffer(shpData), "vehicle", shpFileName))
+                continue;
 
             // Palette override in RA2/YR
             // Only actually used in-game for vehicles with Phobos enabled.
@@ -884,8 +903,10 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 continue;
             }
 
-            var vxlFile = new VxlFile(vxlData, unitImage);
-            var hvaFile = new HvaFile(hvaData, unitImage);
+            VxlFile vxlFile = null;
+            HvaFile hvaFile = null;
+            if (!TryParseGraphics(() => { vxlFile = new VxlFile(vxlData, unitImage); hvaFile = new HvaFile(hvaData, unitImage); }, "voxel model", unitImage))
+                continue;
 
             // Palette override in RA2/YR
             // Only actually used in-game for vehicles with Phobos enabled.
@@ -935,8 +956,10 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 continue;
             }
 
-            var vxlFile = new VxlFile(vxlData, turretModelName);
-            var hvaFile = new HvaFile(hvaData, turretModelName);
+            VxlFile vxlFile = null;
+            HvaFile hvaFile = null;
+            if (!TryParseGraphics(() => { vxlFile = new VxlFile(vxlData, turretModelName); hvaFile = new HvaFile(hvaData, turretModelName); }, "voxel model", turretModelName))
+                continue;
 
             // Palette override in RA2/YR
             // Only actually used in-game for vehicles with Phobos enabled.
@@ -986,8 +1009,10 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 continue;
             }
 
-            var vxlFile = new VxlFile(vxlData, barrelModelName);
-            var hvaFile = new HvaFile(hvaData, barrelModelName);
+            VxlFile vxlFile = null;
+            HvaFile hvaFile = null;
+            if (!TryParseGraphics(() => { vxlFile = new VxlFile(vxlData, barrelModelName); hvaFile = new HvaFile(hvaData, barrelModelName); }, "voxel model", barrelModelName))
+                continue;
 
             // Palette override in RA2/YR
             // Only actually used in-game for vehicles with Phobos enabled.
@@ -1033,8 +1058,10 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 continue;
             }
 
-            var vxlFile = new VxlFile(vxlData, aircraftImage);
-            var hvaFile = new HvaFile(hvaData, aircraftImage);
+            VxlFile vxlFile = null;
+            HvaFile hvaFile = null;
+            if (!TryParseGraphics(() => { vxlFile = new VxlFile(vxlData, aircraftImage); hvaFile = new HvaFile(hvaData, aircraftImage); }, "voxel model", aircraftImage))
+                continue;
 
             // Palette override in RA2/YR
             XNAPalette palette = unitPalette;
@@ -1090,7 +1117,8 @@ public class TheaterGraphics : ITheater, ITheaterTileData
             }
 
             var shpFile = new ShpFile(shpFileName);
-            shpFile.ParseFromBuffer(shpData);
+            if (!TryParseGraphics(() => shpFile.ParseFromBuffer(shpData), "infantry", shpFileName))
+                continue;
 
             // Load shadow frames
             int regularFrameCount = framesToLoad.Count;
@@ -1171,7 +1199,9 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                     continue;
 
                 var shpFile = new ShpFile(loadedShpName);
-                shpFile.ParseFromBuffer(shpData);
+                if (!TryParseGraphics(() => shpFile.ParseFromBuffer(shpData), "overlay", loadedShpName))
+                    continue;
+
                 XNAPalette palette = TheaterPalette;
                 
                 if (overlayType.Wall || overlayType.IsVeinholeMonster)
@@ -1213,12 +1243,31 @@ public class TheaterGraphics : ITheater, ITheaterTileData
                 continue;
 
             var shpFile = new ShpFile(finalShpName);
-            shpFile.ParseFromBuffer(shpData);
+            if (!TryParseGraphics(() => shpFile.ParseFromBuffer(shpData), "smudge", finalShpName))
+                continue;
             XNAPalette palette = TheaterPalette;
             SmudgeTextures[i] = new ShapeImage(graphicsDevice, shpFile, shpData, palette, true);
         }
 
         Logger.Log("Finished loading smudge textures.");
+    }
+
+    /// <summary>
+    /// Runs a graphics file parse step. If the file is broken, logs it and returns false
+    /// so the caller can skip that one file instead of the whole editor crashing.
+    /// </summary>
+    private static bool TryParseGraphics(Action parse, string kind, string fileName)
+    {
+        try
+        {
+            parse();
+            return true;
+        }
+        catch (Exception ex) when (ex is ShpLoadException or VxlLoadException or ArgumentException or IOException or IndexOutOfRangeException)
+        {
+            Logger.Log($"Skipping broken {kind} graphics {fileName}: {ex.Message}");
+            return false;
+        }
     }
 
     private ShapeImage LoadShape(string name, XNAPalette palette, SpriteSheetPreparation spriteSheetPreparation)
@@ -1227,7 +1276,9 @@ public class TheaterGraphics : ITheater, ITheaterTileData
         if (data != null)
         {
             var shpFile = new ShpFile(name);
-            shpFile.ParseFromBuffer(data);
+            if (!TryParseGraphics(() => shpFile.ParseFromBuffer(data), "shape", name))
+                return null;
+
             return new ShapeImage(graphicsDevice, shpFile, data, palette, false, false, spriteSheetPreparation);
         }
 

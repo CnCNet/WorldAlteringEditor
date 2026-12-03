@@ -1,4 +1,6 @@
-﻿namespace MapEditorLibrary.CCEngine;
+﻿using Rampastring.Tools;
+
+namespace MapEditorLibrary.CCEngine;
 
 public class ShpLoadException : Exception
 {
@@ -178,7 +180,17 @@ public class ShpFile
         }
         else
         {
-            DecompressRLEZero(frameData, frameIndex, frameInfo, fileData);
+            try
+            {
+                DecompressRLEZero(frameData, frameIndex, frameInfo, fileData);
+            }
+            catch (Exception ex) when (ex is ShpLoadException || ex is IndexOutOfRangeException)
+            {
+                // Some mods ship frames that the game tolerates but strict decoding rejects.
+                // Keep the editor usable by treating such a frame as blank instead of failing to start.
+                Logger.Log("Ignoring unreadable SHP frame " + frameIndex + " in " + fileName + ": " + ex.Message);
+                Array.Clear(frameData);
+            }
         }
 
         return frameData;
