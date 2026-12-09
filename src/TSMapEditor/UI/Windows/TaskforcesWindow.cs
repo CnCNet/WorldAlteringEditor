@@ -520,13 +520,16 @@ public class TaskforcesWindow : INItializableWindow
         ListTaskForces();
     }
 
-    public void SelectTaskForce(TaskForce taskForce)
+    public void SelectTaskForce(TaskForce taskForce, bool reveal = false)
     {
         if (taskForce == null)
         {
             lbTaskForces.SelectedIndex = -1;
             return;
         }
+
+        if (reveal)
+            tbFilter.Text = tbFilter.Suggestion;
 
         int index = lbTaskForces.Items.FindIndex(lbi => lbi.Tag == taskForce);
 

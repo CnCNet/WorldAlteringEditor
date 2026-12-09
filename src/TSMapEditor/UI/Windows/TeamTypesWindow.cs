@@ -608,12 +608,10 @@ public class TeamTypesWindow : INItializableWindow
             return;
         }
 
+        if (reveal)
+            tbFilter.Text = tbFilter.Suggestion;
+
         int index = lbTeamTypes.Items.FindIndex(lbi => lbi.Tag == teamType);
-        if (index < 0 && reveal)
-        {
-            tbFilter.Text = string.Empty;
-            index = lbTeamTypes.Items.FindIndex(lbi => lbi.Tag == teamType);
-        }
 
         if (index < 0)
         {

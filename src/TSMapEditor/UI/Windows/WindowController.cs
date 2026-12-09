@@ -256,7 +256,7 @@ public class WindowController : XNAWindowController
         }
 
         TriggersWindow.Open();
-        TriggersWindow.SelectTrigger(e.Tag.Trigger);
+        TriggersWindow.SelectTrigger(e.Tag.Trigger, reveal: true);
     }
 
     private void MapSizeWindow_OnResizeMapButtonClicked(object sender, EventArgs e)
@@ -267,19 +267,19 @@ public class WindowController : XNAWindowController
     private void TeamTypesWindow_TaskForceOpened(object sender, TaskForceEventArgs e)
     {
         TaskForcesWindow.Open();
-        TaskForcesWindow.SelectTaskForce(e.TaskForce);
+        TaskForcesWindow.SelectTaskForce(e.TaskForce, reveal: true);
     }
 
     private void TeamTypesWindow_ScriptOpened(object sender, ScriptEventArgs e)
     {
         ScriptsWindow.Open();
-        ScriptsWindow.SelectScript(e.Script);
+        ScriptsWindow.SelectScript(e.Script, reveal: true);
     }
 
     private void AITriggersWindow_TeamTypeOpened(object sender, TeamTypeEventArgs e)
     {
         TeamTypesWindow.Open();
-        TeamTypesWindow.SelectTeamType(e.TeamType);
+        TeamTypesWindow.SelectTeamType(e.TeamType, reveal: true);
     }
 
     private void TriggersWindow_TeamTypeOpened(object sender, TeamTypeEventArgs e) => AITriggersWindow_TeamTypeOpened(sender, e);

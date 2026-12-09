@@ -343,12 +343,10 @@ public class AITriggersWindow : INItializableWindow
 
     public void SelectAITrigger(AITriggerType aiTrigger, bool reveal = false)
     {
+        if (reveal && aiTrigger != null)
+            tbFilter.Text = tbFilter.Suggestion;
+
         int index = lbAITriggers.Items.FindIndex(item => item.Tag == aiTrigger);
-        if (index < 0 && reveal && aiTrigger != null)
-        {
-            tbFilter.Text = string.Empty;
-            index = lbAITriggers.Items.FindIndex(item => item.Tag == aiTrigger);
-        }
 
         lbAITriggers.SelectedIndex = index;
         if (index >= 0)

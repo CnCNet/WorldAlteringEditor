@@ -1488,12 +1488,10 @@ public class TriggersWindow : INItializableWindow
         switch (triggerParamType)
         {
             case TriggerParamType.Trigger:
-                var triggerId = parameterValue;
-                var triggerIndex = lbTriggers.Items.FindIndex(listBoxTrigger => ((Trigger)listBoxTrigger.Tag).ID == triggerId);
-                if (triggerIndex == -1)
-                    break;
+                var trigger = map.Triggers.Find(t => t.ID == parameterValue);
+                if (trigger != null)
+                    SelectTrigger(trigger, reveal: true);
 
-                lbTriggers.SelectedIndex = triggerIndex;
                 break;
 
             case TriggerParamType.TeamType:
@@ -1785,12 +1783,10 @@ public class TriggersWindow : INItializableWindow
 
     public void SelectTrigger(Trigger trigger, bool reveal = false)
     {
+        if (reveal && trigger != null)
+            tbFilter.Text = tbFilter.Suggestion;
+
         int index = lbTriggers.Items.FindIndex(item => item.Tag == trigger);
-        if (index < 0 && reveal && trigger != null)
-        {
-            tbFilter.Text = string.Empty;
-            index = lbTriggers.Items.FindIndex(item => item.Tag == trigger);
-        }
 
         lbTriggers.SelectedIndex = index;
         if (lbTriggers.SelectedItem != null)

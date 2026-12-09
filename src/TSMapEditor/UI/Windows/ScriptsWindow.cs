@@ -1020,12 +1020,10 @@ public class ScriptsWindow : INItializableWindow
 
     public void SelectScript(Script script, bool reveal = false)
     {
+        if (reveal && script != null)
+            tbFilter.Text = tbFilter.Suggestion;
+
         int index = lbScriptTypes.Items.FindIndex(lbi => lbi.Tag == script);
-        if (index < 0 && reveal && script != null)
-        {
-            tbFilter.Text = string.Empty;
-            index = lbScriptTypes.Items.FindIndex(lbi => lbi.Tag == script);
-        }
 
         if (index < 0)
             return;
