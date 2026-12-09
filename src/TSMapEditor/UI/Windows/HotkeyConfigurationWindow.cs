@@ -77,7 +77,10 @@ public class HotkeyConfigurationWindow : INItializableWindow
         // hack, XNAListBoxItem does not update TextLines when Text is changed
         var textLines = lbKeyboardCommands.GetItem(1, lbKeyboardCommands.SelectedIndex).TextLines;
         textLines.Clear();
-        textLines.Add(newHotkeyInput.GetKeyDisplayString(command.AllowedWithModifiersOnly));
+
+        string hotkeyText = newHotkeyInput.GetKeyDisplayString(command.AllowedWithModifiersOnly);
+        textLines.Add(hotkeyText);
+        lblCurrentHotkeyValue.Text = hotkeyText;
     }
 
     private void ResetHotkey()
@@ -176,6 +179,9 @@ public class HotkeyConfigurationWindow : INItializableWindow
         lblCurrentHotkeyValue.Text = hotkey.Key.GetKeyDisplayString(true);
         lblNewHotkeyValue.Text = Translate(this, "PressKey", "Press a key...");
         lblDefaultHotkeyValue.Text = hotkey.DefaultKey.GetKeyDisplayString(true);
+        if (string.IsNullOrEmpty(lblDefaultHotkeyValue.Text))
+            lblDefaultHotkeyValue.Text = Translate(this, "NoHotkey", "none");
+
         lblCurrentlyAssignedTo.Text = "";
         newHotkeyInput.Key = hotkey.Key.Key;
         newHotkeyInput.Modifiers = hotkey.Key.Modifiers;
@@ -192,7 +198,7 @@ public class HotkeyConfigurationWindow : INItializableWindow
 
         lblCurrentlyAssignedTo.Text = "";
 
-        if (hotkey.Key.Key == Keys.None)
+        if (newHotkeyInput.Key == Keys.None)
             return;
 
         foreach (KeyboardCommand otherHotkey in keyboardCommands)
