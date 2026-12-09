@@ -57,6 +57,16 @@ public class KeyboardCommands
             CheckDistance,
             CheckDistancePathfinding,
 
+            OpenHouses,
+            OpenTriggers,
+            OpenTriggerGraph,
+            OpenTags,
+            OpenTaskForces,
+            OpenScripts,
+            OpenTeamTypes,
+            OpenLocalVariables,
+            OpenAITriggers,
+
             BuildingMenu,
             InfantryMenu,
             VehicleMenu,
@@ -153,6 +163,16 @@ public class KeyboardCommands
     public KeyboardCommand CheckDistance { get; } = new KeyboardCommand("CheckDistance", Translate("KeyboardCommands.CheckDistance", "Check Distance"), new KeyboardCommandInput(Keys.B, KeyboardModifiers.None));
     public KeyboardCommand CheckDistancePathfinding { get; } = new KeyboardCommand("CheckDistancePathfinding", Translate("KeyboardCommands.CheckDistancePathfinding", "Check Distance (Pathfinding)"), new KeyboardCommandInput(Keys.B, KeyboardModifiers.Shift));
 
+    public KeyboardCommand OpenHouses { get; } = CreateUnboundCommand(nameof(OpenHouses), Translate("KeyboardCommands.OpenHouses", "Open Houses"));
+    public KeyboardCommand OpenTriggers { get; } = CreateUnboundCommand(nameof(OpenTriggers), Translate("KeyboardCommands.OpenTriggers", "Open Triggers"));
+    public KeyboardCommand OpenTriggerGraph { get; } = CreateUnboundCommand(nameof(OpenTriggerGraph), Translate("KeyboardCommands.OpenTriggerGraph", "Open Trigger Graph"));
+    public KeyboardCommand OpenTags { get; } = CreateUnboundCommand(nameof(OpenTags), Translate("KeyboardCommands.OpenTags", "Open Tags"));
+    public KeyboardCommand OpenTaskForces { get; } = CreateUnboundCommand(nameof(OpenTaskForces), Translate("KeyboardCommands.OpenTaskForces", "Open TaskForces"));
+    public KeyboardCommand OpenScripts { get; } = CreateUnboundCommand(nameof(OpenScripts), Translate("KeyboardCommands.OpenScripts", "Open Scripts"));
+    public KeyboardCommand OpenTeamTypes { get; } = CreateUnboundCommand(nameof(OpenTeamTypes), Translate("KeyboardCommands.OpenTeamTypes", "Open TeamTypes"));
+    public KeyboardCommand OpenLocalVariables { get; } = CreateUnboundCommand(nameof(OpenLocalVariables), Translate("KeyboardCommands.OpenLocalVariables", "Open Local Variables"));
+    public KeyboardCommand OpenAITriggers { get; } = CreateUnboundCommand(nameof(OpenAITriggers), Translate("KeyboardCommands.OpenAITriggers", "Open AITriggers"));
+
     public KeyboardCommand BuildingMenu { get; } = new KeyboardCommand("BuildingMenu", Translate("KeyboardCommands.BuildingMenu", "Building Menu"), new KeyboardCommandInput(Keys.D1, KeyboardModifiers.None));
     public KeyboardCommand InfantryMenu { get; } = new KeyboardCommand("InfantryMenu", Translate("KeyboardCommands.InfantryMenu", "Infantry Menu"), new KeyboardCommandInput(Keys.D2, KeyboardModifiers.None));
     public KeyboardCommand VehicleMenu { get; } = new KeyboardCommand("VehicleMenu", Translate("KeyboardCommands.VehicleMenu", "Vehicle Menu"), new KeyboardCommandInput(Keys.D3, KeyboardModifiers.None));
@@ -161,4 +181,6 @@ public class KeyboardCommands
     public KeyboardCommand TerrainObjectMenu { get; } = new KeyboardCommand("TerrainObjectMenu", Translate("KeyboardCommands.TerrainObjectsMenu", "Terrain Objects Menu"), new KeyboardCommandInput(Keys.D6, KeyboardModifiers.None));
     public KeyboardCommand OverlayMenu { get; } = new KeyboardCommand("OverlayMenu", Translate("KeyboardCommands.OverlayMenu", "Overlay Menu"), new KeyboardCommandInput(Keys.D7, KeyboardModifiers.None));
     public KeyboardCommand SmudgeMenu { get; } = new KeyboardCommand("SmudgeMenu", Translate("KeyboardCommands.SmudgeMenu", "Smudge Menu"), new KeyboardCommandInput(Keys.D8, KeyboardModifiers.None));
+
+    private static KeyboardCommand CreateUnboundCommand(string iniName, string uiName) => new KeyboardCommand(iniName, uiName, new KeyboardCommandInput(Keys.None, KeyboardModifiers.None));
 }

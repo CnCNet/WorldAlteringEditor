@@ -15,10 +15,6 @@ using MapEditorLibrary.Mutations;
 using MapEditorLibrary.Models;
 using MapEditorLibrary.Models.Enums;
 
-
-
-
-
 #if WINDOWS
 using System.Windows.Forms;
 #endif
@@ -76,6 +72,11 @@ class TopBarMenu : EditorPanel
 
         windowController.SelectConnectedTileWindow.ObjectSelected += SelectConnectedTileWindow_ObjectSelected;
 
+        void AddSpacing(EditorContextMenu contextMenu)
+        {
+            contextMenu.AddItem(" ", null, () => false, null, null);
+        }
+
         var fileContextMenu = new EditorContextMenu(WindowManager);
         fileContextMenu.Name = nameof(fileContextMenu);
         fileContextMenu.AddItem(Translate(this, "File.New", "New"), () => windowController.CreateNewMapWindow.Open(), null, null, null);
@@ -83,17 +84,17 @@ class TopBarMenu : EditorPanel
 
         fileContextMenu.AddItem(Translate(this, "File.Save", "Save"), () => SaveMap(), null, null, null, () => KeyboardCommands.Instance.Save.GetKeyDisplayString());
         fileContextMenu.AddItem(Translate(this, "File.SaveAs", "Save As"), () => SaveAs(), null, null, null);
-        fileContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(fileContextMenu);
         fileContextMenu.AddItem(Translate(this, "File.ReloadInputFile", "Reload Input File"),
             () => InputFileReloadRequested?.Invoke(this, EventArgs.Empty),
             () => !string.IsNullOrWhiteSpace(map.LoadedINI.FilePath),
             null, null);
-        fileContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(fileContextMenu);
         fileContextMenu.AddItem(Translate(this, "File.ExtractMegamap", "Extract Megamap..."), () => windowController.MegamapGenerationOptionsWindow.Open(false));
         fileContextMenu.AddItem(Translate(this, "File.GenerateMapPreview", "Generate Map Preview..."), WriteMapPreviewConfirmation);
-        fileContextMenu.AddItem(" ", null, () => false, null, null, null);
+        AddSpacing(fileContextMenu);
         fileContextMenu.AddItem(Translate(this, "File.OpenWithTextEditor", "Open With Text Editor"), OpenWithTextEditor, () => !string.IsNullOrWhiteSpace(map.LoadedINI.FilePath));
-        fileContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(fileContextMenu);
         fileContextMenu.AddItem(Translate(this, "File.Exit", "Exit"), WindowManager.CloseGame);
 
         var fileButton = new MenuButton(WindowManager, fileContextMenu);
@@ -107,23 +108,23 @@ class TopBarMenu : EditorPanel
         editContextMenu.AddItem(Translate(this, "Edit.Copy", "Copy"), () => KeyboardCommands.Instance.Copy.DoTrigger(), null, null, null, () => KeyboardCommands.Instance.Copy.GetKeyDisplayString());
         editContextMenu.AddItem(Translate(this, "Edit.CopyCustomShape", "Copy Custom Shape"), () => KeyboardCommands.Instance.CopyCustomShape.DoTrigger(), null, null, null, () => KeyboardCommands.Instance.CopyCustomShape.GetKeyDisplayString());
         editContextMenu.AddItem(Translate(this, "Edit.Paste", "Paste"), () => KeyboardCommands.Instance.Paste.DoTrigger(), null, null, null, () => KeyboardCommands.Instance.Paste.GetKeyDisplayString());
-        editContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(editContextMenu);
         editContextMenu.AddItem(Translate(this, "Edit.Undo", "Undo"), () => mutationManager.Undo(), () => mutationManager.CanUndo(), null, null, () => KeyboardCommands.Instance.Undo.GetKeyDisplayString());
         editContextMenu.AddItem(Translate(this, "Edit.Redo", "Redo"), () => mutationManager.Redo(), () => mutationManager.CanRedo(), null, null, () => KeyboardCommands.Instance.Redo.GetKeyDisplayString());
         editContextMenu.AddItem(Translate(this, "Edit.ActionHistory", "Action History"), () => windowController.HistoryWindow.Open());
-        editContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(editContextMenu);
         editContextMenu.AddItem(Translate(this, "Edit.MirroringSetup", "Mirroring Setup..."), () => windowController.MirroringWindow.Open());
         editContextMenu.AddItem(Translate(this, "Edit.DisableMirroring", "Disable Mirroring"), ToggleMirroring,
             () => mapUI.EditorState.MirroringEnabled, null, null, () => KeyboardCommands.Instance.ToggleMirroring.GetKeyDisplayString());
-        editContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(editContextMenu);
         editContextMenu.AddItem(Translate(this, "Edit.Basic", "Basic"), () => windowController.BasicSectionConfigWindow.Open(), null, null, null);
         editContextMenu.AddItem(Translate(this, "Edit.MapSize", "Map Size"), () => windowController.MapSizeWindow.Open(), null, null, null, null);
-        editContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(editContextMenu);
         editContextMenu.AddItem(Translate(this, "Edit.Lighting", "Lighting"), () => windowController.LightingSettingsWindow.Open(), null, null, null);
-        editContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(editContextMenu);
         editContextMenu.AddItem(Translate(this, "Edit.PlaceTunnel", "Place Tunnel"), () => mapUI.EditorState.CursorAction = placeTubeCursorAction, null, null, null, () => KeyboardCommands.Instance.PlaceTunnel.GetKeyDisplayString());
         editContextMenu.AddItem(Translate(this, "Edit.DeleteTunnel", "Delete Tunnel"), () => mapUI.EditorState.CursorAction = deleteTunnelCursorAction, null, null, null);
-        editContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(editContextMenu);
 
         int bridgeCount = map.EditorConfig.Bridges.Count;
         if (bridgeCount > 0)
@@ -161,12 +162,12 @@ class TopBarMenu : EditorPanel
             mapUI.EditorState.CursorAction = manageIceGrowthCursorAction;
             mapUI.EditorState.HighlightIceGrowth = true;
         });
-        editContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(editContextMenu);
         editContextMenu.AddItem(Translate(this, "Edit.ManageBaseNodes", "Manage Base Nodes"), ManageBaseNodes_Selected, null, null, null);
 
         if (map.Rules.OverlayTypes.Exists(ot => ot.ININame == Constants.VeinholeMonsterTypeName) && map.Rules.OverlayTypes.Exists(ot => ot.ININame == Constants.VeinholeDummyTypeName))
         {
-            editContextMenu.AddItem(" ", null, () => false, null, null);
+            AddSpacing(editContextMenu);
             editContextMenu.AddItem(Translate(this, "Edit.PlaceVeinholeMonster", "Place Veinhole Monster"), () => mapUI.EditorState.CursorAction = placeVeinholeMonsterCursorAction, null, null, null, null);
         }
 
@@ -179,17 +180,17 @@ class TopBarMenu : EditorPanel
         var viewContextMenu = new EditorContextMenu(WindowManager);
         viewContextMenu.Name = nameof(viewContextMenu);
         viewContextMenu.AddItem(Translate(this, "View.ConfigureRenderedObjects", "Configure Rendered Objects..."), () => windowController.RenderedObjectsConfigurationWindow.Open());
-        viewContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(viewContextMenu);
         viewContextMenu.AddItem(Translate(this, "View.ToggleImpassableCells", "Toggle Impassable Cells"), () => mapUI.EditorState.HighlightImpassableCells = !mapUI.EditorState.HighlightImpassableCells, null, null, null);
         viewContextMenu.AddItem(Translate(this, "View.ToggleIceGrowthPreview", "Toggle IceGrowth Preview"), () => mapUI.EditorState.HighlightIceGrowth = !mapUI.EditorState.HighlightIceGrowth, null, null, null);
         viewContextMenu.AddItem(Translate(this, "View.ToggleExtraGraphicsIn2DMode", "Toggle Extra Graphics in 2D Mode"), ToggleExtraGraphicsIn2DMode, null, null, null);
-        viewContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(viewContextMenu);
         viewContextMenu.AddItem(Translate(this, "View.ViewMinimap", "View Minimap"), () => windowController.MinimapWindow.Open());
-        viewContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(viewContextMenu);
         viewContextMenu.AddItem(Translate(this, "View.FindWaypoint", "Find Waypoint..."), () => windowController.FindWaypointWindow.Open());
         viewContextMenu.AddItem(Translate(this, "View.ObjectList", "Object List..."), () => windowController.ObjectListWindow.Open());
         viewContextMenu.AddItem(Translate(this, "View.CenterOfMap", "Center of Map"), () => mapUI.Camera.CenterOnMapCenterCell());
-        viewContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(viewContextMenu);
         viewContextMenu.AddItem(Translate(this, "View.NoLighting", "No Lighting"), () => mapUI.EditorState.LightingPreviewState = LightingPreviewMode.NoLighting);
         viewContextMenu.AddItem(Translate(this, "View.NormalLighting", "Normal Lighting"), () => mapUI.EditorState.LightingPreviewState = LightingPreviewMode.Normal);
         if (Constants.IsRA2YR)
@@ -201,9 +202,9 @@ class TopBarMenu : EditorPanel
         {
             viewContextMenu.AddItem(Translate(this, "View.IonStormLighting", "Ion Storm Lighting"), () => mapUI.EditorState.LightingPreviewState = LightingPreviewMode.IonStorm);
         }
-        viewContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(viewContextMenu);
         viewContextMenu.AddItem(Translate(this, "View.ToggleLightDisabledBuildings", "Toggle Light From Disabled Buildings"), () => mapUI.EditorState.LightDisabledLightSources = !mapUI.EditorState.LightDisabledLightSources);
-        viewContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(viewContextMenu);
         viewContextMenu.AddItem(Translate(this, "View.ToggleFullscreenMode", "Toggle Fullscreen Mode"), () => KeyboardCommands.Instance.ToggleFullscreen.DoTrigger());
 
         var viewButton = new MenuButton(WindowManager, viewContextMenu);
@@ -220,25 +221,25 @@ class TopBarMenu : EditorPanel
 
         toolsContextMenu.AddItem(Translate(this, "Tools.TerrainGeneratorOptions", "Terrain Generator Options..."), () => windowController.TerrainGeneratorConfigWindow.Open(), null, null, null, () => KeyboardCommands.Instance.ConfigureTerrainGenerator.GetKeyDisplayString());
         toolsContextMenu.AddItem(Translate(this, "Tools.GenerateTerrain", "Generate Terrain"), () => EnterTerrainGenerator(), null, null, null, () => KeyboardCommands.Instance.GenerateTerrain.GetKeyDisplayString());
-        toolsContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(toolsContextMenu);
         toolsContextMenu.AddItem(Translate(this, "Tools.ApplyINICode", "Apply INI Code..."), () => windowController.ApplyINICodeWindow.Open(), null, null, null);
         toolsContextMenu.AddItem(Translate(this, "Tools.RunScript", "Run Script..."), () => windowController.RunScriptWindow.Open(), null, null, null, null);
-        toolsContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(toolsContextMenu);
         toolsContextMenu.AddItem(Translate(this, "Tools.DeletionOptions", "Deletion Options..."), () => windowController.DeletionModeConfigurationWindow.Open());
-        toolsContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(toolsContextMenu);
         toolsContextMenu.AddItem(Translate(this, "Tools.ChangeMapHeight", "Change Map Height..."), () => windowController.ChangeHeightWindow.Open(), null, () => !Constants.IsFlatWorld, null, null);
         toolsContextMenu.AddItem(" ", null, () => false, () => !Constants.IsFlatWorld, null);
         toolsContextMenu.AddItem(Translate(this, "Tools.SmoothenIce", "Smoothen Ice"), SmoothenIce, null, null, null, null);
-        toolsContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(toolsContextMenu);
         toolsContextMenu.AddItem(Translate(this, "Tools.CheckDistance", "Check Distance..."), () => mapUI.EditorState.CursorAction = checkDistanceCursorAction, null, null, null, () => KeyboardCommands.Instance.CheckDistance.GetKeyDisplayString());
         toolsContextMenu.AddItem(Translate(this, "Tools.CheckDistancePathfinding", "Check Distance (Pathfinding)..."), () => mapUI.EditorState.CursorAction = checkDistancePathfindingCursorAction, null, null, null, () => KeyboardCommands.Instance.CheckDistancePathfinding.GetKeyDisplayString());
-        toolsContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(toolsContextMenu);
         toolsContextMenu.AddItem(Translate(this, "Tools.CalculateCredits", "Calculate Credits..."), () => mapUI.EditorState.CursorAction = calculateTiberiumValueCursorAction, null, null, null, () => KeyboardCommands.Instance.CalculateCredits.GetKeyDisplayString());
-        toolsContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(toolsContextMenu);
         toolsContextMenu.AddItem(Translate(this, "Tools.LoadMapWideOverlay", "Load Map-Wide Overlay..."), () => MapWideOverlayLoadRequested?.Invoke(this, EventArgs.Empty), null, null, null, null);
-        toolsContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(toolsContextMenu);
         toolsContextMenu.AddItem(Translate(this, "Tools.ConfigureHotkeys", "Configure Hotkeys..."), () => windowController.HotkeyConfigurationWindow.Open(), null, null, null);
-        toolsContextMenu.AddItem(" ", null, () => false, null, null);
+        AddSpacing(toolsContextMenu);
         toolsContextMenu.AddItem(Translate(this, "Tools.About", "About"), () => windowController.AboutWindow.Open(), null, null, null, null);
 
         var toolsButton = new MenuButton(WindowManager, toolsContextMenu);
@@ -249,15 +250,23 @@ class TopBarMenu : EditorPanel
 
         var scriptingContextMenu = new EditorContextMenu(WindowManager);
         scriptingContextMenu.Name = nameof(scriptingContextMenu);
-        scriptingContextMenu.AddItem(Translate(this, "Scipting.Houses", "Houses"), () => windowController.HousesWindow.Open(), null, null, null);
-        scriptingContextMenu.AddItem(Translate(this, "Scripting.Triggers", "Triggers"), () => windowController.TriggersWindow.Open(), null, null, null);
-        scriptingContextMenu.AddItem(Translate(this, "Scripting.TriggerGraph", "Trigger Graph"), () => windowController.TriggerGraphWindow.Open(), null, null, null);
-        scriptingContextMenu.AddItem(Translate(this, "Scripting.Tags", "Tags"), () => windowController.TagsWindow.Open(), null, null, null);
-        scriptingContextMenu.AddItem(Translate(this, "Scripting.TaskForces", "TaskForces"), () => windowController.TaskForcesWindow.Open(), null, null, null);
-        scriptingContextMenu.AddItem(Translate(this, "Scripting.Scripts", "Scripts"), () => windowController.ScriptsWindow.Open(), null, null, null);
-        scriptingContextMenu.AddItem(Translate(this, "Scripting.TeamTypes", "TeamTypes"), () => windowController.TeamTypesWindow.Open(), null, null, null);
-        scriptingContextMenu.AddItem(Translate(this, "Scripting.LocalVariables", "Local Variables"), () => windowController.LocalVariablesWindow.Open(), null, null, null);
-        scriptingContextMenu.AddItem(Translate(this, "Scripting.AITriggers", "AITriggers"), () => windowController.AITriggersWindow.Open(), null, null, null, null);
+
+        void AddScriptingWindowEntryWithHotkey(string text, KeyboardCommand command, Action openWindow)
+        {
+            command.Triggered += (s, e) => openWindow();
+            scriptingContextMenu.AddItem(text, openWindow, null, null, null, command.GetKeyDisplayString);
+        }
+
+        var commands = KeyboardCommands.Instance;
+        AddScriptingWindowEntryWithHotkey(Translate(this, "Scipting.Houses", "Houses"), commands.OpenHouses, () => windowController.HousesWindow.Open());
+        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.Triggers", "Triggers"), commands.OpenTriggers, () => windowController.TriggersWindow.Open());
+        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.TriggerGraph", "Trigger Graph"), commands.OpenTriggerGraph, () => windowController.TriggerGraphWindow.Open());
+        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.Tags", "Tags"), commands.OpenTags, () => windowController.TagsWindow.Open());
+        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.TaskForces", "TaskForces"), commands.OpenTaskForces, () => windowController.TaskForcesWindow.Open());
+        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.Scripts", "Scripts"), commands.OpenScripts, () => windowController.ScriptsWindow.Open());
+        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.TeamTypes", "TeamTypes"), commands.OpenTeamTypes, () => windowController.TeamTypesWindow.Open());
+        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.LocalVariables", "Local Variables"), commands.OpenLocalVariables, () => windowController.LocalVariablesWindow.Open());
+        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.AITriggers", "AITriggers"), commands.OpenAITriggers, () => windowController.AITriggersWindow.Open());
 
         var scriptingButton = new MenuButton(WindowManager, scriptingContextMenu);
         scriptingButton.Name = nameof(scriptingButton);
