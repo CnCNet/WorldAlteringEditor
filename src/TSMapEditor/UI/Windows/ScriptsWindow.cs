@@ -527,7 +527,7 @@ public class ScriptsWindow : INItializableWindow
         var newScript = new Script(map.GetNewUniqueInternalId()) { Name = "New script" };
         map.Scripts.Add(newScript);
         ListScripts();
-        SelectScript(newScript);
+        SelectScript(newScript, reveal: true);
         WindowManager.SelectedControl = tbName;
         tbName.SetSelection(0, tbName.Text.Length);
     }
@@ -577,7 +577,7 @@ public class ScriptsWindow : INItializableWindow
         var newScript = editedScript.Clone(map.GetNewUniqueInternalId());
         map.Scripts.Add(newScript);
         ListScripts();
-        SelectScript(newScript);
+        SelectScript(newScript, reveal: true);
     }
 
     private void BtnAddAction_LeftClick(object sender, EventArgs e)

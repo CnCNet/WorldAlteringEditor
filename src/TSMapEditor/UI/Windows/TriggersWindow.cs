@@ -1720,7 +1720,7 @@ public class TriggersWindow : INItializableWindow
         map.AddTrigger(newTrigger);
         map.AddTag(new Tag() { ID = map.GetNewUniqueInternalId(), Name = "New tag", Trigger = newTrigger });
         ListTriggers();
-        SelectTrigger(newTrigger);
+        SelectTrigger(newTrigger, reveal: true);
         WindowManager.SelectedControl = tbName;
         tbName.SetSelection(0, tbName.Text.Length);
 
@@ -1740,7 +1740,7 @@ public class TriggersWindow : INItializableWindow
         map.AddTrigger(clone);
         map.AddTag(new Tag() { ID = map.GetNewUniqueInternalId(), Name = clone.Name + " (tag)", Trigger = clone, Repeating = originalTag == null ? 0 : originalTag.Repeating });
         ListTriggers();
-        SelectTrigger(clone);
+        SelectTrigger(clone, reveal: true);
 
         map.TriggersChanged += Map_TriggersChanged;
     }

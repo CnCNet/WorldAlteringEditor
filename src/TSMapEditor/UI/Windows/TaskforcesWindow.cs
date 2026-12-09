@@ -291,7 +291,7 @@ public class TaskforcesWindow : INItializableWindow
         var newTaskForce = editedTaskForce.Clone(map.GetNewUniqueInternalId());
         map.AddTaskForce(newTaskForce);
         ListTaskForces();
-        SelectTaskForce(newTaskForce);
+        SelectTaskForce(newTaskForce, reveal: true);
 
         map.TaskForcesChanged += Map_TaskForcesChanged;
     }
@@ -341,7 +341,7 @@ public class TaskforcesWindow : INItializableWindow
         var taskForce = new TaskForce(map.GetNewUniqueInternalId()) { Name = "New TaskForce" };
         map.AddTaskForce(taskForce);
         ListTaskForces();
-        SelectTaskForce(taskForce);
+        SelectTaskForce(taskForce, reveal: true);
         WindowManager.SelectedControl = tbTaskForceName;
         tbTaskForceName.SetSelection(0, tbTaskForceName.Text.Length);
 

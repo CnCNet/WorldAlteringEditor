@@ -314,7 +314,7 @@ public class AITriggersWindow : INItializableWindow
         aiTrigger.OwnerName = "<all>";
         map.AITriggerTypes.Add(aiTrigger);
         ListAITriggers();
-        SelectAITrigger(aiTrigger);
+        SelectAITrigger(aiTrigger, reveal: true);
         WindowManager.SelectedControl = tbName;
         tbName.SetSelection(0, tbName.Text.Length);
     }
@@ -338,7 +338,7 @@ public class AITriggersWindow : INItializableWindow
         var clone = editedAITrigger.Clone(map.GetNewUniqueInternalId());
         map.AITriggerTypes.Add(clone);
         ListAITriggers();
-        SelectAITrigger(clone);
+        SelectAITrigger(clone, reveal: true);
     }
 
     public void SelectAITrigger(AITriggerType aiTrigger, bool reveal = false)

@@ -419,7 +419,7 @@ public class TeamTypesWindow : INItializableWindow
         map.EditorConfig.TeamTypeFlags.ForEach(flag => { if (flag.DefaultValue) teamType.EnableFlag(flag.Name); });
         map.AddTeamType(teamType);
         ListTeamTypes();
-        SelectTeamType(teamType);
+        SelectTeamType(teamType, reveal: true);
         WindowManager.SelectedControl = tbName;
         tbName.SetSelection(0, tbName.Text.Length);
 
@@ -480,7 +480,7 @@ public class TeamTypesWindow : INItializableWindow
         var newTeamType = editedTeamType.Clone(map.GetNewUniqueInternalId());
         map.AddTeamType(newTeamType);
         ListTeamTypes();
-        SelectTeamType(newTeamType);
+        SelectTeamType(newTeamType, reveal: true);
 
         map.TeamTypesChanged += Map_TeamTypesChanged;
     }
