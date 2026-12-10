@@ -116,6 +116,66 @@ public class TreeView : EditorPanel
     public void AddCategory(TreeViewCategory category)
     {
         Categories.Add(category);
+        ApplyFilter();
+    }
+
+    private string filterText;
+    private Dictionary<TreeViewCategory, List<TreeViewNode>> filteredNodes;
+
+    /// <summary>
+    /// Hides all nodes whose text does not contain the given text.
+    /// Categories without matching nodes are hidden and the remaining ones are shown opened.
+    /// Pass null or an empty string to clear the filter.
+    /// </summary>
+    public void SetFilter(string text)
+    {
+        text = string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+        if (text == filterText)
+            return;
+
+        filterText = text;
+        ApplyFilter();
+        ViewTop = 0;
+        RefreshScrollbar();
+    }
+
+    private void ApplyFilter()
+    {
+        if (filterText == null)
+        {
+            filteredNodes = null;
+            return;
+        }
+
+        filteredNodes = new Dictionary<TreeViewCategory, List<TreeViewNode>>();
+
+        foreach (var category in Categories)
+        {
+            var matches = category.Nodes.FindAll(n => n.Text != null && n.Text.Contains(filterText, StringComparison.OrdinalIgnoreCase));
+            if (matches.Count > 0)
+                filteredNodes[category] = matches;
+        }
+    }
+
+    private static readonly List<TreeViewNode> emptyNodes = new List<TreeViewNode>();
+
+    private List<TreeViewNode> GetVisibleNodes(TreeViewCategory category)
+    {
+        if (filteredNodes == null)
+            return category.Nodes;
+
+        return filteredNodes.TryGetValue(category, out var list) ? list : emptyNodes;
+    }
+
+    private bool IsCategoryShown(TreeViewCategory category)
+    {
+        return filteredNodes == null || filteredNodes.ContainsKey(category);
+    }
+
+    private bool IsCategoryOpen(TreeViewCategory category)
+    {
+        return filteredNodes != null || category.IsOpened;
     }
 
     public void SelectNextNode()
@@ -130,15 +190,16 @@ public class TreeView : EditorPanel
 
         foreach (var category in Categories)
         {
-            for (int i = 0; i < category.Nodes.Count; i++)
+            var nodes = GetVisibleNodes(category);
+            for (int i = 0; i < nodes.Count; i++)
             {
-                if (category.Nodes[i] == SelectedNode)
+                if (nodes[i] == SelectedNode)
                 {
                     selectedNodeFound = true;
 
-                    if (category.Nodes.Count > i + 1)
+                    if (nodes.Count > i + 1)
                     {
-                        SelectedNode = category.Nodes[i + 1];
+                        SelectedNode = nodes[i + 1];
                         break;
                     }
                 }
@@ -161,15 +222,16 @@ public class TreeView : EditorPanel
 
         foreach (var category in Categories)
         {
-            for (int i = 0; i < category.Nodes.Count; i++)
+            var nodes = GetVisibleNodes(category);
+            for (int i = 0; i < nodes.Count; i++)
             {
-                if (category.Nodes[i] == SelectedNode)
+                if (nodes[i] == SelectedNode)
                 {
                     selectedNodeFound = true;
 
                     if (i > 0)
                     {
-                        SelectedNode = category.Nodes[i - 1];
+                        SelectedNode = nodes[i - 1];
                         break;
                     }
                 }
@@ -191,64 +253,69 @@ public class TreeView : EditorPanel
     }
 
     /// <summary>
-    /// Finds a node from the tree view with the specified text.
+    /// Selects the next node (after the currently selected one, wrapping around) that is
+    /// visible with the current filter, and scrolls it into view.
     /// </summary>
-    /// <param name="text">The search term.</param>
-    /// <param name="findNext">Whether the find the next matching node that follows the currently selected node.
-    /// If set to false, then simply finds the first matching node.</param>
-    public void FindNode(string text, bool findNext)
+    public void SelectNextVisibleMatch()
     {
-        TreeViewNode foundNode = null;
-        int accumulatedHeight = 0;
+        if (filterText == null)
+            return;
+
+        TreeViewNode first = null;
+        TreeViewNode next = null;
         bool selectedFound = false;
 
         foreach (var category in Categories)
         {
-            accumulatedHeight += CategoryHeight;
-
-            for (int i = 0; i < category.Nodes.Count; i++)
+            foreach (var node in GetVisibleNodes(category))
             {
-                var currentNode = category.Nodes[i];
+                first ??= node;
 
-                if (currentNode.Text.ToUpperInvariant().Contains(text.ToUpperInvariant()))
-                {
-                    if (findNext && currentNode == SelectedNode)
-                    {
-                        selectedFound = true;
-                    }
-                    else if (!findNext || (findNext && selectedFound))
-                    {
-                        foundNode = currentNode;
-                        accumulatedHeight += i * LineHeight;
-                        category.IsOpened = true;
-                        break;
-                    }
-                }
+                if (node == SelectedNode)
+                    selectedFound = true;
+                else if (selectedFound && next == null)
+                    next = node;
             }
-
-            if (foundNode != null)
-                break;
-
-            if (category.IsOpened)
-                accumulatedHeight += category.Nodes.Count * LineHeight;
         }
 
-        if (foundNode != null)
+        var target = next ?? first;
+        if (target == null)
+            return;
+
+        SelectedNode = target;
+        ScrollToNode(target);
+    }
+
+    private void ScrollToNode(TreeViewNode target)
+    {
+        int accumulatedHeight = 0;
+
+        foreach (var category in Categories)
         {
-            SelectedNode = foundNode;
+            if (!IsCategoryShown(category))
+                continue;
 
-            // Scroll the view to the found item
-            int contentHeight = GetTotalContentHeight();
-            if (accumulatedHeight + LineHeight + MARGIN > ViewTop + Height)
+            accumulatedHeight += CategoryHeight;
+
+            if (!IsCategoryOpen(category))
+                continue;
+
+            var nodes = GetVisibleNodes(category);
+            int index = nodes.IndexOf(target);
+            if (index > -1)
             {
-                ViewTop += accumulatedHeight + LineHeight + MARGIN - (ViewTop + Height);
-            }
-            else if (accumulatedHeight < ViewTop)
-            {
-                ViewTop = accumulatedHeight - LineHeight;
+                accumulatedHeight += index * LineHeight;
+
+                if (accumulatedHeight + LineHeight + MARGIN > ViewTop + Height)
+                    ViewTop += accumulatedHeight + LineHeight + MARGIN - (ViewTop + Height);
+                else if (accumulatedHeight < ViewTop)
+                    ViewTop = accumulatedHeight - LineHeight;
+
+                RefreshScrollbar();
+                return;
             }
 
-            RefreshScrollbar();
+            accumulatedHeight += nodes.Count * LineHeight;
         }
     }
 
@@ -258,11 +325,14 @@ public class TreeView : EditorPanel
 
         for (int i = 0; i < Categories.Count; i++)
         {
+            if (!IsCategoryShown(Categories[i]))
+                continue;
+
             height += CategoryMargin * 2 + LineHeight;
 
-            if (Categories[i].IsOpened)
+            if (IsCategoryOpen(Categories[i]))
             {
-                height += Categories[i].Nodes.Count * LineHeight;
+                height += GetVisibleNodes(Categories[i]).Count * LineHeight;
             }
         }
 
@@ -400,7 +470,7 @@ public class TreeView : EditorPanel
             {
                 SelectedNode = node;
             }
-            else
+            else if (filteredNodes == null)
             {
                 treeViewCategory.IsOpened = !treeViewCategory.IsOpened;
                 RefreshScrollbar();
@@ -435,17 +505,21 @@ public class TreeView : EditorPanel
 
         for (int i = 0; i < Categories.Count; i++)
         {
+            if (!IsCategoryShown(Categories[i]))
+                continue;
+
             height += CategoryHeight;
             if (height > mouseY)
                 return Categories[i];
 
-            if (Categories[i].IsOpened)
+            if (IsCategoryOpen(Categories[i]))
             {
-                for (int j = 0; j < Categories[i].Nodes.Count; j++)
+                var nodes = GetVisibleNodes(Categories[i]);
+                for (int j = 0; j < nodes.Count; j++)
                 {
                     height += LineHeight;
                     if (height > mouseY)
-                        return Categories[i].Nodes[j];
+                        return nodes[j];
                 }
             }
         }
@@ -466,6 +540,10 @@ public class TreeView : EditorPanel
                 break;
 
             TreeViewCategory category = Categories[i];
+            if (!IsCategoryShown(category))
+                continue;
+
+            var visibleNodes = GetVisibleNodes(category);
             int x = TextBorderDistance;
             int y = height - ViewTop;
 
@@ -481,7 +559,7 @@ public class TreeView : EditorPanel
 
                 string text = null;
                 if (category.Nodes.Count > 0)
-                    text = category.IsOpened ? "- " + category.Text : "+ " + category.Text;
+                    text = IsCategoryOpen(category) ? "- " + category.Text : "+ " + category.Text;
                 else
                     text = category.Text;
 
@@ -493,9 +571,9 @@ public class TreeView : EditorPanel
             height += CategoryHeight;
             y = height - ViewTop;
 
-            if (Categories[i].IsOpened)
+            if (IsCategoryOpen(category))
             {
-                for (int j = 0; j < category.Nodes.Count; j++)
+                for (int j = 0; j < visibleNodes.Count; j++)
                 {
                     if (height > ViewTop + Height)
                         break;
@@ -504,7 +582,7 @@ public class TreeView : EditorPanel
                     {
                         // This node is at least partially visible, draw it!
 
-                        var node = category.Nodes[j];
+                        var node = visibleNodes[j];
                         if (HoveredNode == node || SelectedNode == node)
                         {
                             FillRectangle(new Rectangle(1, y, drawnWidth, LineHeight),

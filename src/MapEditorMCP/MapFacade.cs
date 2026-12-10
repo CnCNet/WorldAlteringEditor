@@ -155,6 +155,8 @@ internal class MapFacade
         return mutationManager.Revision;
     }
 
+    public bool IsCellWithinMap(int x, int y) => map.IsCoordWithinMap(x, y);
+
     public MapMutationHistoryInfo GetMutationHistory(int limit)
     {
         if (limit < 1 || limit > MaxMutationHistoryEntries)
@@ -166,19 +168,23 @@ internal class MapFacade
         var undoHistory = new List<MapMutationHistoryEntry>(Math.Min(limit, mutationManager.UndoList.Count));
         for (int i = mutationManager.UndoList.Count - 1; i >= 0 && undoHistory.Count < limit; i--)
         {
+            bool isTop = i == mutationManager.UndoList.Count - 1;
             undoHistory.Add(CreateMutationHistoryEntry(
                 mutationManager.UndoList[i],
-                canUndo: i == mutationManager.UndoList.Count - 1,
-                canRedo: false));
+                canUndo: isTop,
+                canRedo: false,
+                blockReason: isTop ? GetUndoBlockReason(mutationManager.UndoList[i]) : null));
         }
 
         var redoHistory = new List<MapMutationHistoryEntry>(Math.Min(limit, mutationManager.RedoList.Count));
         for (int i = mutationManager.RedoList.Count - 1; i >= 0 && redoHistory.Count < limit; i--)
         {
+            bool isTop = i == mutationManager.RedoList.Count - 1;
             redoHistory.Add(CreateMutationHistoryEntry(
                 mutationManager.RedoList[i],
                 canUndo: false,
-                canRedo: i == mutationManager.RedoList.Count - 1));
+                canRedo: isTop,
+                blockReason: isTop ? GetRedoBlockReason(mutationManager.RedoList[i]) : null));
         }
 
         return new MapMutationHistoryInfo(
@@ -204,6 +210,7 @@ internal class MapFacade
                 $"The latest undo mutation changed from ID {expectedMutationId} to {metadata.MutationId}. Query mutation history again before undoing it.");
         }
 
+        ThrowIfBlocked(GetUndoBlockReason(mutation));
         mutationManager.UndoOne();
 
         return new MapMutationOperationResult(
@@ -230,6 +237,7 @@ internal class MapFacade
                 $"The latest redo mutation changed from ID {expectedMutationId} to {metadata.MutationId}. Query mutation history again before redoing it.");
         }
 
+        ThrowIfBlocked(GetRedoBlockReason(mutation));
         mutationManager.Redo();
 
         return new MapMutationOperationResult(
@@ -239,6 +247,226 @@ internal class MapFacade
             mutationManager.RedoList.Count,
             CanUndoLatestMutationThroughMCP(),
             CanRedoLatestMutationThroughMCP());
+    }
+
+    /// <summary>
+    /// Undoes MCP-created entries from the top of the undo history down to and including
+    /// the given entry. Validates the whole range first and changes nothing if any entry in
+    /// it was created outside MCP (a manual edit by the user), so manual work is never undone.
+    /// </summary>
+    public MapMutationBatchUndoResult UndoThrough(int expectedRevision, long mutationId)
+    {
+        ValidateExpectedRevision(expectedRevision, "undoing through a mutation");
+
+        int targetIndex = mutationManager.UndoList.FindLastIndex(candidate => candidate.HistoryMetadata?.MutationId == mutationId);
+        if (targetIndex < 0)
+        {
+            throw new MapFacadeValidationException(
+                $"Mutation ID {mutationId} is not in the undo history. It may already have been undone or discarded; query mutation history again.");
+        }
+
+        int count = mutationManager.UndoList.Count - targetIndex;
+        if (count > MaxMutationHistoryEntries)
+            throw new MapFacadeValidationException($"undo_through can undo at most {MaxMutationHistoryEntries} entries at once.");
+
+        for (int i = mutationManager.UndoList.Count - 1; i >= targetIndex; i--)
+        {
+            IMutation candidate = mutationManager.UndoList[i];
+            if (candidate.HistoryMetadata == null)
+            {
+                throw new MapFacadeValidationException(
+                    $"Undoing through mutation ID {mutationId} would also undo a manual edit made by the user " +
+                    $"(\"{candidate.GetDisplayString()}\", {mutationManager.UndoList.Count - 1 - i} entries from the top). Nothing was undone.");
+            }
+        }
+
+        var undone = new List<MapMutationHistoryEntry>(count);
+        while (mutationManager.UndoList.Count > targetIndex)
+        {
+            IMutation mutation = mutationManager.UndoList[^1];
+            string blockReason = GetUndoBlockReason(mutation);
+            if (blockReason != null)
+            {
+                string progress = undone.Count == 0
+                    ? "Nothing was undone."
+                    : $"{undone.Count} newer entries were undone before stopping; they can be redone with redo_latest.";
+                throw new MapFacadeValidationException(
+                    $"Stopped at mutation ID {mutation.HistoryMetadata.MutationId}: {blockReason} {progress}");
+            }
+
+            mutationManager.UndoOne();
+            undone.Add(CreateMutationHistoryEntry(mutation, canUndo: false, canRedo: false));
+        }
+
+        return new MapMutationBatchUndoResult(
+            mutationManager.Revision,
+            undone,
+            mutationManager.UndoList.Count,
+            mutationManager.RedoList.Count,
+            CanUndoLatestMutationThroughMCP(),
+            CanRedoLatestMutationThroughMCP());
+    }
+
+    /// <summary>
+    /// Returns a detailed review of one MCP-created history entry, whether it is currently
+    /// applied (undo history) or undone (redo history).
+    /// </summary>
+    public MapActionReviewInfo ReviewAction(long mutationId, int maxFieldChangesPerElement)
+    {
+        if (maxFieldChangesPerElement < 1 || maxFieldChangesPerElement > 10_000)
+            throw new MapFacadeValidationException("maxFieldChangesPerElement must be from 1 through 10000.");
+
+        bool inUndoStack = true;
+        int index = mutationManager.UndoList.FindLastIndex(candidate => candidate.HistoryMetadata?.MutationId == mutationId);
+        List<IMutation> stack = mutationManager.UndoList;
+
+        if (index < 0)
+        {
+            inUndoStack = false;
+            stack = mutationManager.RedoList;
+            index = stack.FindLastIndex(candidate => candidate.HistoryMetadata?.MutationId == mutationId);
+        }
+
+        if (index < 0)
+        {
+            throw new MapFacadeValidationException(
+                $"Mutation ID {mutationId} is not in the undo or redo history. Entries are dropped when a new edit clears the redo history, " +
+                "when the map is reloaded, or when an unsafe undo or redo discards them.");
+        }
+
+        IMutation mutation = stack[index];
+        bool isTop = index == stack.Count - 1;
+        string blockReason = isTop ? (inUndoStack ? GetUndoBlockReason(mutation) : GetRedoBlockReason(mutation)) : null;
+
+        int nonMcpAbove = 0;
+        for (int i = index + 1; i < stack.Count; i++)
+        {
+            if (stack[i].HistoryMetadata == null)
+                nonMcpAbove++;
+        }
+
+        return new MapActionReviewInfo
+        {
+            Entry = CreateMutationHistoryEntry(mutation, canUndo: inUndoStack && isTop, canRedo: !inUndoStack && isTop, blockReason),
+            HistoryStack = inUndoStack ? "Undo" : "Redo",
+            PositionFromTop = stack.Count - 1 - index,
+            NonMcpEntriesAbove = nonMcpAbove,
+            SuggestedViewRegion = GetSuggestedViewRegion(mutation.HistoryMetadata.AffectedCells),
+            ScriptingChanges = mutation is ScriptingChangeMutation scriptingMutation
+                ? CreateScriptingReview(scriptingMutation, inUndoStack, maxFieldChangesPerElement)
+                : null
+        };
+    }
+
+    private MapCellRectangleInfo GetSuggestedViewRegion(MutationAffectedCells affectedCells)
+    {
+        const int margin = 3;
+
+        if (affectedCells == null || !affectedCells.IsKnown || affectedCells.Count == 0 ||
+            affectedCells.MinX == null || affectedCells.MinY == null || affectedCells.MaxX == null || affectedCells.MaxY == null)
+        {
+            return null;
+        }
+
+        int minX = Math.Max(0, affectedCells.MinX.Value - margin);
+        int minY = Math.Max(0, affectedCells.MinY.Value - margin);
+        int maxX = affectedCells.MaxX.Value + margin;
+        int maxY = affectedCells.MaxY.Value + margin;
+
+        return new MapCellRectangleInfo(minX, minY, maxX - minX + 1, maxY - minY + 1);
+    }
+
+    private List<ScriptingElementChangeReviewInfo> CreateScriptingReview(ScriptingChangeMutation mutation, bool isApplied, int maxFieldChanges)
+    {
+        var reviews = new List<ScriptingElementChangeReviewInfo>(mutation.Changes.Count);
+
+        foreach (ScriptingElementChange change in mutation.Changes)
+        {
+            object identityModel = change.AfterSnapshot ?? change.BeforeSnapshot ?? change.Model;
+
+            List<KeyValuePair<string, string>> beforeFields = change.BeforeSnapshot == null
+                ? new List<KeyValuePair<string, string>>()
+                : ScriptingModelOperations.DescribeFields(change.Kind, change.BeforeSnapshot, map);
+            List<KeyValuePair<string, string>> afterFields = change.AfterSnapshot == null
+                ? new List<KeyValuePair<string, string>>()
+                : ScriptingModelOperations.DescribeFields(change.Kind, change.AfterSnapshot, map);
+
+            // While applied, the element should look like the "after" state (or be gone if deleted);
+            // while undone, like the "before" state (or be gone if created).
+            string expectedHash = isApplied ? change.AfterHash : change.BeforeHash;
+            bool matches = expectedHash == null
+                ? !ScriptingModelOperations.GetLocalList(map, change.Kind).Cast<object>().Any(item => ReferenceEquals(item, change.Model))
+                : mutation.MatchesCurrentState(change, expectedHash);
+
+            reviews.Add(new ScriptingElementChangeReviewInfo
+            {
+                Kind = change.Kind.ToString(),
+                ChangeType = change.ChangeType.ToString(),
+                Id = Scripting.ScriptingChangePlanner.GetElementId(change.Kind, identityModel),
+                Index = Scripting.ScriptingChangePlanner.GetElementIndex(change.Kind, identityModel),
+                Name = Scripting.ScriptingChangePlanner.GetElementName(change.Kind, identityModel),
+                ContentHashBefore = change.BeforeHash,
+                ContentHashAfter = change.AfterHash,
+                MatchesExpectedCurrentState = matches,
+                FieldChanges = DiffFields(beforeFields, afterFields, maxFieldChanges)
+            });
+        }
+
+        return reviews;
+    }
+
+    private static List<ScriptingFieldChangeInfo> DiffFields(List<KeyValuePair<string, string>> before,
+        List<KeyValuePair<string, string>> after, int maxChanges)
+    {
+        var beforeByField = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in before)
+            beforeByField[field.Key] = field.Value;
+
+        var afterByField = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in after)
+            afterByField[field.Key] = field.Value;
+
+        // Keep the canonical field order: fields of the after state first, then removed fields.
+        var orderedFields = after.Select(field => field.Key)
+            .Concat(before.Select(field => field.Key))
+            .Distinct(StringComparer.Ordinal);
+
+        var changes = new List<ScriptingFieldChangeInfo>();
+        foreach (string field in orderedFields)
+        {
+            beforeByField.TryGetValue(field, out string beforeValue);
+            afterByField.TryGetValue(field, out string afterValue);
+
+            bool inBefore = beforeByField.ContainsKey(field);
+            bool inAfter = afterByField.ContainsKey(field);
+            if (inBefore && inAfter && string.Equals(beforeValue, afterValue, StringComparison.Ordinal))
+                continue;
+
+            if (changes.Count == maxChanges)
+            {
+                changes.Add(new ScriptingFieldChangeInfo("(truncated)", null, "More field changes exist; raise maxFieldChangesPerElement to see them."));
+                break;
+            }
+
+            changes.Add(new ScriptingFieldChangeInfo(field, inBefore ? beforeValue : null, inAfter ? afterValue : null));
+        }
+
+        return changes;
+    }
+
+    private static string GetUndoBlockReason(IMutation mutation)
+        => (mutation as IGuardedMutation)?.GetUndoBlockReason();
+
+    private static string GetRedoBlockReason(IMutation mutation)
+        => (mutation as IGuardedMutation)?.GetRedoBlockReason();
+
+    private static void ThrowIfBlocked(string blockReason)
+    {
+        if (blockReason != null)
+        {
+            throw new MapFacadeValidationException(blockReason +
+                " Nothing was changed. Use review_action to see the recorded before/after state and submit an explicit change instead.");
+        }
     }
 
     public List<MapObjectTypeInfo> GetTerrainTypes(string nameFilter = null)
@@ -491,6 +719,276 @@ internal class MapFacade
                 ContainsIgnoringCase(houseInfo.Color, normalizedFilter))
             .OrderBy(houseInfo => houseInfo.ININame)
             .ToList();
+    }
+
+    public List<MapHouseInfo> CreateHouse(string houseName, string countryName, string color)
+    {
+        string name = houseName?.Trim();
+        if (string.IsNullOrEmpty(name))
+            throw new MapFacadeValidationException("A house name must be provided.");
+
+        if (map.GetHouses().Exists(h => string.Equals(h.ININame, name, StringComparison.OrdinalIgnoreCase)))
+            throw new MapFacadeValidationException($"A house named '{name}' already exists.");
+
+        string countryIniName = countryName?.Trim();
+        HouseType houseType = map.FindHouseType(countryIniName) ??
+            throw new MapFacadeValidationException($"Country '{countryName}' does not exist. Use the houseTypeName values returned by get_houses.");
+
+        RulesColor rulesColor = map.Rules.Colors.Find(c => string.Equals(c.Name, color?.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (rulesColor == null)
+        {
+            string validColors = string.Join(", ", map.Rules.Colors.Select(c => c.Name));
+            throw new MapFacadeValidationException($"Color '{color}' is not defined in the rules. Valid colors: {validColors}.");
+        }
+
+        var house = new House(name, houseType)
+        {
+            Credits = 0,
+            Edge = "West",
+            IQ = 0,
+            PercentBuilt = 100,
+            PlayerControl = false,
+            TechLevel = Constants.MaxHouseTechLevel,
+            ID = map.GetHouses().Count,
+            Country = houseType.ININame,
+            Color = rulesColor.Name,
+            XNAColor = rulesColor.XNAColor
+        };
+
+        house.Allies = [house];
+        map.AddHouse(house);
+
+        return GetHouses();
+    }
+
+    public List<MapHouseInfo> SetHouseColors(List<MapHouseColorAssignment> assignments)
+    {
+        if (assignments == null || assignments.Count == 0)
+            throw new MapFacadeValidationException("At least one house color assignment must be provided.");
+
+        var changes = new List<HouseColorChange>();
+        var seenHouses = new HashSet<House>();
+
+        foreach (var assignment in assignments)
+        {
+            House house = map.GetHouses().Find(h => string.Equals(h.ININame, assignment.HouseName?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (house == null)
+                throw new MapFacadeValidationException($"House '{assignment.HouseName}' does not exist. Use get_houses to list the houses on this map.");
+
+            if (!seenHouses.Add(house))
+                throw new MapFacadeValidationException($"House '{house.ININame}' is listed more than once.");
+
+            RulesColor color = map.Rules.Colors.Find(c => string.Equals(c.Name, assignment.Color?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (color == null)
+            {
+                string validColors = string.Join(", ", map.Rules.Colors.Select(c => c.Name));
+                throw new MapFacadeValidationException($"Color '{assignment.Color}' is not defined in the rules. Valid colors: {validColors}.");
+            }
+
+            if (house.Color == color.Name && house.XNAColor == color.XNAColor)
+                continue;
+
+            changes.Add(new HouseColorChange(house, house.Color, house.XNAColor, color.Name, color.XNAColor));
+        }
+
+        if (changes.Count == 0)
+            throw new MapFacadeValidationException("All of the given houses already have the requested colors.");
+
+        PerformMCPMutation(new SetHouseColorsMutation(mutationTarget, changes), "set_house_colors", Enumerable.Empty<MapTile>());
+
+        return GetHouses();
+    }
+
+    public List<MapHouseInfo> SetHouseAllies(string houseName, List<string> allyNames, bool mutual)
+    {
+        if (string.IsNullOrWhiteSpace(houseName))
+            throw new MapFacadeValidationException("A house name must be provided.");
+        if (allyNames == null)
+            throw new MapFacadeValidationException("An ally list must be provided. Use an empty list for no allies besides the house itself.");
+
+        House FindHouse(string name)
+        {
+            House found = map.GetHouses().Find(h => string.Equals(h.ININame, name?.Trim(), StringComparison.OrdinalIgnoreCase));
+            return found ?? throw new MapFacadeValidationException($"House '{name}' does not exist. Use get_houses to list the houses on this map.");
+        }
+
+        House house = FindHouse(houseName);
+        var newAllies = new List<House> { house };
+        foreach (string allyName in allyNames)
+        {
+            House ally = FindHouse(allyName);
+            if (!newAllies.Contains(ally))
+                newAllies.Add(ally);
+        }
+
+        var changes = new List<HouseAlliesChange>();
+        if (!newAllies.SequenceEqual(house.Allies))
+            changes.Add(new HouseAlliesChange(house, new List<House>(house.Allies), newAllies));
+
+        if (mutual)
+        {
+            foreach (House other in map.GetHouses())
+            {
+                if (other == house)
+                    continue;
+
+                var otherAllies = new List<House>(other.Allies);
+                bool shouldBeAllied = newAllies.Contains(other);
+                bool isAllied = otherAllies.Contains(house);
+                if (shouldBeAllied == isAllied)
+                    continue;
+
+                if (shouldBeAllied)
+                    otherAllies.Add(house);
+                else
+                    otherAllies.Remove(house);
+
+                changes.Add(new HouseAlliesChange(other, new List<House>(other.Allies), otherAllies));
+            }
+        }
+
+        if (changes.Count == 0)
+            return GetHouses();
+
+        PerformMCPMutation(new SetHouseAlliesMutation(mutationTarget, changes), "set_house_allies", Enumerable.Empty<MapTile>());
+        return GetHouses();
+    }
+
+    public MCPMapEditResult SetCellTags(string tagNameOrId, List<MapCellCoordinate> cells, bool remove)
+    {
+        if (cells == null || cells.Count == 0)
+            throw new MapFacadeValidationException("At least one cell coordinate must be provided.");
+        if (cells.Count > MaxMapOperationCellCount)
+            throw new MapFacadeValidationException($"At most {MaxMapOperationCellCount} cell coordinates can be set in one call.");
+
+        Tag tag = null;
+        if (!remove)
+            tag = ResolveAttachedTag(tagNameOrId);
+
+        var distinctCoords = new List<Point2D>();
+        var seen = new HashSet<Point2D>();
+        for (int i = 0; i < cells.Count; i++)
+        {
+            MapCellCoordinate cell = cells[i];
+            if (cell == null)
+                throw new MapFacadeValidationException($"Cell coordinate {i} cannot be null.");
+
+            var coords = new Point2D(cell.X, cell.Y);
+            if (map.GetTile(coords) == null)
+                throw new MapFacadeValidationException($"Cell coordinate {i} at ({cell.X}, {cell.Y}) is outside the map.");
+
+            if (seen.Add(coords))
+                distinctCoords.Add(coords);
+        }
+
+        var changes = new List<CellTagChange>();
+        foreach (Point2D coords in distinctCoords)
+        {
+            Tag oldTag = map.GetTile(coords).CellTag?.Tag;
+            if (oldTag == tag)
+                continue;
+
+            changes.Add(new CellTagChange(coords, oldTag, tag));
+        }
+
+        if (changes.Count == 0)
+            return new MCPMapEditResult(mutationManager.Revision, new List<CellInfo>());
+
+        PerformMCPMutation(new SetCellTagsMutation(mutationTarget, changes), "set_cell_tags", changes.Select(c => c.Coords));
+        return new MCPMapEditResult(mutationManager.Revision, new List<CellInfo>());
+    }
+
+    public List<MapCellTagInfo> GetCellTags(string tagNameOrId = null)
+    {
+        Tag filter = string.IsNullOrWhiteSpace(tagNameOrId) ? null : ResolveAttachedTag(tagNameOrId);
+
+        return map.CellTags
+            .Where(cellTag => filter == null || cellTag.Tag == filter)
+            .OrderBy(cellTag => cellTag.Position.Y)
+            .ThenBy(cellTag => cellTag.Position.X)
+            .Select(cellTag => new MapCellTagInfo(cellTag.Position.X, cellTag.Position.Y, cellTag.Tag.ID, cellTag.Tag.Name))
+            .ToList();
+    }
+
+    public List<MapHouseInfo> SetHousePlayerControl(List<string> houseNames, bool playerControl)
+    {
+        if (houseNames == null || houseNames.Count == 0)
+            throw new MapFacadeValidationException("At least one house name must be provided.");
+
+        var changes = new List<HousePlayerControlChange>();
+        var seenHouses = new HashSet<House>();
+
+        foreach (string houseName in houseNames)
+        {
+            House house = map.GetHouses().Find(h => string.Equals(h.ININame, houseName?.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (house == null)
+                throw new MapFacadeValidationException($"House '{houseName}' does not exist. Use get_houses to list the houses on this map.");
+
+            if (!seenHouses.Add(house))
+                throw new MapFacadeValidationException($"House '{house.ININame}' is listed more than once.");
+
+            if (house.PlayerControl == playerControl)
+                continue;
+
+            changes.Add(new HousePlayerControlChange(house, house.PlayerControl, playerControl));
+        }
+
+        if (changes.Count == 0)
+            return GetHouses();
+
+        PerformMCPMutation(new SetHousePlayerControlMutation(mutationTarget, changes), "set_house_player_control", Enumerable.Empty<MapTile>());
+        return GetHouses();
+    }
+
+    public List<MapBaseNodeInfo> GetBaseNodes(string houseName = null)
+    {
+        string normalizedHouse = houseName?.Trim();
+
+        return map.GetHouses()
+            .Where(house => string.IsNullOrWhiteSpace(normalizedHouse) || string.Equals(house.ININame, normalizedHouse, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(house => house.BaseNodes.Select((node, index) => new MapBaseNodeInfo(house.ININame, index, node.StructureTypeName, node.Position.X, node.Position.Y)))
+            .ToList();
+    }
+
+    public int DeleteBaseNodes(List<string> houseNames, List<string> buildingTypes)
+    {
+        var houseFilter = houseNames == null || houseNames.Count == 0
+            ? null
+            : new HashSet<string>(houseNames.Select(name => name?.Trim()), StringComparer.OrdinalIgnoreCase);
+        var typeFilter = buildingTypes == null || buildingTypes.Count == 0
+            ? null
+            : new HashSet<string>(buildingTypes.Select(name => name?.Trim()), StringComparer.OrdinalIgnoreCase);
+
+        if (houseFilter != null)
+        {
+            foreach (string name in houseFilter)
+            {
+                if (!map.GetHouses().Exists(h => string.Equals(h.ININame, name, StringComparison.OrdinalIgnoreCase)))
+                    throw new MapFacadeValidationException($"House '{name}' does not exist. Use get_houses to list the houses on this map.");
+            }
+        }
+
+        var deletions = new List<BaseNodeDeletion>();
+        foreach (House house in map.GetHouses())
+        {
+            if (houseFilter != null && !houseFilter.Contains(house.ININame))
+                continue;
+
+            for (int i = 0; i < house.BaseNodes.Count; i++)
+            {
+                BaseNode node = house.BaseNodes[i];
+                if (typeFilter != null && !typeFilter.Contains(node.StructureTypeName))
+                    continue;
+
+                deletions.Add(new BaseNodeDeletion(house, node, i));
+            }
+        }
+
+        if (deletions.Count == 0)
+            return 0;
+
+        PerformMCPMutation(new DeleteBaseNodesMutation(mutationTarget, deletions), "delete_base_nodes", deletions.Select(d => d.Node.Position));
+        return deletions.Count;
     }
 
     public List<MapWaypointInfo> GetWaypoints(int? identifier = null)
@@ -1207,6 +1705,67 @@ internal class MapFacade
         return new MCPMapEditResult(
             mutationManager.Revision,
             new List<CellInfo> { CellInfo.FromMapCell(map, mapTile) });
+    }
+
+    public MCPMapEditResult EditWaypoints(List<int> deleteIdentifiers, List<MapWaypointMove> moves)
+    {
+        deleteIdentifiers ??= new List<int>();
+        moves ??= new List<MapWaypointMove>();
+
+        if (deleteIdentifiers.Count == 0 && moves.Count == 0)
+            throw new MapFacadeValidationException("Give at least one waypoint to delete or move.");
+
+        var seenIdentifiers = new HashSet<int>();
+        var affectedTiles = new List<MapTile>();
+        var deletions = new List<Waypoint>();
+
+        foreach (int identifier in deleteIdentifiers)
+        {
+            if (!seenIdentifiers.Add(identifier))
+                throw new MapFacadeValidationException($"Waypoint {identifier} is listed more than once.");
+
+            Waypoint waypoint = map.Waypoints.Find(w => w.Identifier == identifier);
+            if (waypoint == null)
+                throw new MapFacadeValidationException($"Waypoint {identifier} does not exist on the map.");
+
+            deletions.Add(waypoint);
+            affectedTiles.Add(map.GetTile(waypoint.Position));
+        }
+
+        var moveChanges = new List<WaypointMoveChange>();
+
+        foreach (var move in moves)
+        {
+            if (!seenIdentifiers.Add(move.Identifier))
+                throw new MapFacadeValidationException($"Waypoint {move.Identifier} is listed more than once.");
+
+            Waypoint waypoint = map.Waypoints.Find(w => w.Identifier == move.Identifier);
+            if (waypoint == null)
+                throw new MapFacadeValidationException($"Waypoint {move.Identifier} does not exist on the map.");
+
+            var destination = new Point2D(move.X, move.Y);
+            var destinationTile = map.GetTile(destination);
+            if (destinationTile == null)
+                throw new MapFacadeValidationException($"Cell ({move.X}, {move.Y}) is outside the map.");
+
+            moveChanges.Add(new WaypointMoveChange(waypoint, waypoint.Position, destination));
+            affectedTiles.Add(map.GetTile(waypoint.Position));
+            affectedTiles.Add(destinationTile);
+        }
+
+        PerformMCPMutation(
+            new EditWaypointsMutation(mutationTarget, deletions, moveChanges),
+            "edit_waypoints",
+            affectedTiles.Distinct().ToList());
+
+        return new MCPMapEditResult(
+            mutationManager.Revision,
+            affectedTiles
+                .Distinct()
+                .Select(tile => CellInfo.FromMapCell(map, tile))
+                .OrderBy(cellInfo => cellInfo.Y)
+                .ThenBy(cellInfo => cellInfo.X)
+                .ToList());
     }
 
     public MCPMapEditResult PlaceTerrainObjectsBatch(
@@ -1934,15 +2493,17 @@ internal class MapFacade
         }
     }
 
-    private MapMutationHistoryEntry CreateMutationHistoryEntry(IMutation mutation, bool canUndo, bool canRedo)
+    private MapMutationHistoryEntry CreateMutationHistoryEntry(IMutation mutation, bool canUndo, bool canRedo, string blockReason = null)
     {
         return new MapMutationHistoryEntry(
             mutation.HistoryMetadata,
             mutationManager.Revision,
             mutation.GetType().Name,
             mutation.GetDisplayString(),
+            mutation is ScriptingChangeMutation ? MapMutationKinds.Scripting : MapMutationKinds.Map,
             canUndo,
-            canRedo);
+            canRedo,
+            blockReason);
     }
 
     private MutationHistoryMetadata GetMutationMetadata(IMutation mutation)
@@ -1953,12 +2514,14 @@ internal class MapFacade
 
     private bool CanUndoLatestMutationThroughMCP()
     {
-        return mutationManager.CanUndo() && mutationManager.UndoList[^1].HistoryMetadata != null;
+        return mutationManager.CanUndo() && mutationManager.UndoList[^1].HistoryMetadata != null &&
+            GetUndoBlockReason(mutationManager.UndoList[^1]) == null;
     }
 
     private bool CanRedoLatestMutationThroughMCP()
     {
-        return mutationManager.CanRedo() && mutationManager.RedoList[^1].HistoryMetadata != null;
+        return mutationManager.CanRedo() && mutationManager.RedoList[^1].HistoryMetadata != null &&
+            GetRedoBlockReason(mutationManager.RedoList[^1]) == null;
     }
 
     private void ValidateExpectedRevision(int expectedRevision, string operationDescription)

@@ -171,6 +171,9 @@ class TopBarMenu : EditorPanel
             editContextMenu.AddItem(Translate(this, "Edit.PlaceVeinholeMonster", "Place Veinhole Monster"), () => mapUI.EditorState.CursorAction = placeVeinholeMonsterCursorAction, null, null, null, null);
         }
 
+        editContextMenu.AddItem(" ", null, () => false, null, null);
+        editContextMenu.AddItem(Translate(this, "Edit.EditorSettings", "Editor Settings..."), () => windowController.EditorSettingsWindow.Open());
+
         var editButton = new MenuButton(WindowManager, editContextMenu);
         editButton.Name = nameof(editButton);
         editButton.X = fileButton.Right;

@@ -55,7 +55,7 @@ public static class Constants
     public static int MaxMapWidth;
     public static int MaxMapHeight;
 
-    public const byte MaxMapHeightLevel = 12;
+    public const byte MaxMapHeightLevel = 16;
     public static int MapYBaseline => MaxMapHeightLevel * CellHeight;
 
     public static int MaxWaypoint = 100;

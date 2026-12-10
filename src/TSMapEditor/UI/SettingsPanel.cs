@@ -1,4 +1,5 @@
 ﻿using MapEditorLibrary.GameMath;
+using MapEditorLibrary;
 using MapEditorLibrary.Misc;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
@@ -95,6 +96,12 @@ public class SettingsPanel : INItializableWindow
     private XNACheckBox chkEnableMCPServer;
     private EditorNumberTextBox tbMCPServerPort;
 
+    public int ContentBottom => tbMCPServerPort.Bottom;
+
+    public bool MCPSettingsChanged =>
+        chkEnableMCPServer.Checked != UserSettings.Instance.EnableMCP ||
+        tbMCPServerPort.Value != UserSettings.Instance.MCPServerPort;
+
     public override void Kill()
     {
         ddTheme.SelectedIndexChanged -= DdTheme_SelectedIndexChanged;
@@ -176,7 +183,10 @@ public class SettingsPanel : INItializableWindow
         tbMCPServerPort = FindChild<EditorNumberTextBox>(nameof(tbMCPServerPort));
 
         LoadSettings();
+        Height = ContentBottom + Constants.UIEmptyBottomSpace;
     }
+
+    public void ReloadSettings() => LoadSettings();
 
     private void DdTheme_SelectedIndexChanged(object sender, EventArgs e)
     {

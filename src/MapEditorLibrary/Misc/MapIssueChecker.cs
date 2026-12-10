@@ -669,7 +669,8 @@ public static class MapIssueChecker
         {
             if (map.Rules.RulesHouseTypes.Find(ht => ht.ININame == customHouseType.ParentCountry) == null)
             {
-                issueList.Add(string.Format(Translate(map, "CheckForIssues.InvalidParentCountry", "The map-defined country \"{0}\" has an invalid ParentCountry value \"{1}\"!")));
+                issueList.Add(string.Format(Translate(map, "CheckForIssues.InvalidParentCountry", "The map-defined country \"{0}\" has an invalid ParentCountry value \"{1}\"!"),
+                    customHouseType.ININame, customHouseType.ParentCountry));
             }
         }
     }

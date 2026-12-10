@@ -130,8 +130,11 @@ internal sealed class MapTools
     }
 
     [McpServerTool(Name = "get_mutation_history", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
-    [Description("Returns undo and redo history in newest-first order with the current map revision. Entries created through MCP include stable IDs, " +
-        "tool names, and affected-cell summaries; only those entries can be undone or redone through MCP.")]
+    [Description("Returns the list of actions on the map: undo and redo history in newest-first order with the current map revision. " +
+        "It contains both the user's manual edits and MCP actions, including scripting change sets (kind \"Scripting\"). " +
+        "Entries created through MCP include stable mutation IDs, tool names, timestamps, and affected-cell summaries; only those " +
+        "entries can be reviewed, undone, or redone through MCP. If the next entry cannot be safely undone or redone because the map " +
+        "changed outside the history, it reports a blockReason.")]
     public async Task<MapMutationHistoryInfo> GetMutationHistory(
         [Description("Maximum number of entries returned from each stack. Defaults to 50 and may be at most 1000.")] int limit = 50,
         CancellationToken cancellationToken = default)
@@ -179,6 +182,50 @@ internal sealed class MapTools
         try
         {
             return await gameThreadDispatcher.InvokeAsync(() => mapFacade.RedoLatest(expectedRevision, expectedMutationId), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "undo_through", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Undoes every MCP-created entry from the top of the undo history down to and including the given mutation, newest first. " +
+        "Use it to roll back a sequence of your own actions in one call. It refuses, without changing anything, if any entry in that range is " +
+        "a manual edit by the user, so the user's work is never undone. If an entry turns out to be unsafe to undo partway, it stops there and " +
+        "reports how many entries were undone.")]
+    public async Task<MapMutationBatchUndoResult> UndoThrough(
+        [Description("Exact current map revision returned by get_mutation_history.")] int expectedRevision,
+        [Description("Mutation ID of the oldest entry to undo.")] long mutationId,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(UndoThrough)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.UndoThrough(expectedRevision, mutationId), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "review_action", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Reviews one MCP-created action from the history by mutation ID, whether it is currently applied or has been undone. " +
+        "For scripting change sets it returns every created, updated, and deleted element with a field-level before/after diff and whether " +
+        "the element still matches the recorded state. For map edits it returns the affected cells and a suggested region to pass to " +
+        "screenshot_map_region or move_camera to see the result. Use it to verify your own work before reporting it to the user.")]
+    public async Task<MapActionReviewInfo> ReviewAction(
+        [Description("Mutation ID from get_mutation_history or from the result of the action.")] long mutationId,
+        [Description("Maximum number of changed fields listed per scripting element. Defaults to 200.")] int maxFieldChangesPerElement = 200,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(ReviewAction)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.ReviewAction(mutationId, maxFieldChangesPerElement), cancellationToken);
         }
         catch (MapFacadeValidationException ex)
         {
@@ -295,6 +342,164 @@ internal sealed class MapTools
     {
         Logger.Log($"{nameof(MapTools)}.{nameof(GetHouses)}");
         return gameThreadDispatcher.InvokeAsync(() => mapFacade.GetHouses(nameFilter), cancellationToken);
+    }
+
+    [McpServerTool(Name = "create_house", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Creates a new house on the map that uses an existing country (house type), with a color defined in the map's rules. " +
+        "Use get_houses to find country names (houseTypeName) and colors. Creating a house is not recorded in the undo history.")]
+    public async Task<List<MapHouseInfo>> CreateHouse(
+        [Description("Name of the new house, for example \"Defenses House\". Must not match an existing house.")] string houseName,
+        [Description("Country the house uses, given as the houseTypeName from get_houses, for example UnitedStates for America.")] string countryName,
+        [Description("Color name defined in the map's rules, for example Jade.")] string color,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(CreateHouse)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.CreateHouse(houseName, countryName, color), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "set_house_colors", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Sets the display color of one or more houses. Use get_houses to find house names, and use a color name defined in the map's rules " +
+        "(for example Aqua, Sky, NeonBlue or Purple). Each change is recorded in the undo history.")]
+    public async Task<List<MapHouseInfo>> SetHouseColors(
+        [Description("House colors to apply. Each entry names a house and the color to give it.")] List<MapHouseColorAssignment> assignments,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(SetHouseColors)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.SetHouseColors(assignments), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "set_house_allies", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Replaces the list of houses a house is allied with. The house is always allied with itself. With mutual enabled (the default), " +
+        "every listed house also gets this house added to its own ally list and every house not listed has it removed. Recorded in the undo history.")]
+    public async Task<List<MapHouseInfo>> SetHouseAllies(
+        [Description("INI name of the house to change, as returned by get_houses.")] string houseName,
+        [Description("INI names of the houses it should be allied with, not counting itself. Use an empty list for none.")] List<string> allies,
+        [Description("Whether the alliances are applied in both directions. Defaults to true.")] bool mutual = true,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(SetHouseAllies)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.SetHouseAllies(houseName, allies, mutual), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "set_cell_tags", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Places a tag on the given cells as cell tags, replacing any cell tag already there, or removes cell tags from the cells when remove is true. " +
+        "A cell can hold only one cell tag. Recorded in the undo history.")]
+    public async Task<MCPMapEditResult> SetCellTags(
+        [Description("Tag ID or unique tag name. Ignored when remove is true.")] string tag,
+        [Description("One or more map-cell coordinates. At most 10,000 entries are supported.")] List<MapCellCoordinate> cells,
+        [Description("Set to true to remove the cell tags from these cells instead of placing a tag.")] bool remove = false,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(SetCellTags)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.SetCellTags(tag, cells, remove), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "get_cell_tags", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Returns the cell tags on the map ordered by position, optionally only those using one tag.")]
+    public async Task<List<MapCellTagInfo>> GetCellTags(
+        [Description("Optional tag ID or unique tag name to filter by.")] string tag = null,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(GetCellTags)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.GetCellTags(tag), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "set_house_player_control", ReadOnly = false, Destructive = false, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Sets the PlayerControl flag of one or more houses, which marks them as controllable by the human player. " +
+        "Use get_houses to find house names. Recorded in the undo history.")]
+    public async Task<List<MapHouseInfo>> SetHousePlayerControl(
+        [Description("INI names of the houses to change, as returned by get_houses.")] List<string> houses,
+        [Description("Whether the houses should be player controlled.")] bool playerControl,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(SetHousePlayerControl)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.SetHousePlayerControl(houses, playerControl), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "get_base_nodes", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Returns the AI base nodes (planned base buildings) of the houses on the map, optionally only those of one house.")]
+    public async Task<List<MapBaseNodeInfo>> GetBaseNodes(
+        [Description("Optional INI name of a house.")] string house = null,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(GetBaseNodes)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.GetBaseNodes(house), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "delete_base_nodes", ReadOnly = false, Destructive = true, Idempotent = true, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Deletes AI base nodes. Omit both filters to delete every base node on the map. Filters combine: only nodes of the listed houses " +
+        "and the listed building types are deleted. Returns the number deleted. Recorded in the undo history.")]
+    public async Task<int> DeleteBaseNodes(
+        [Description("Optional INI names of the houses whose base nodes should be deleted.")] List<string> houses = null,
+        [Description("Optional building type INI names; only base nodes of these types are deleted.")] List<string> buildingTypes = null,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(DeleteBaseNodes)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.DeleteBaseNodes(houses, buildingTypes), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
     }
 
     [McpServerTool(Name = "get_waypoints", ReadOnly = true, OpenWorld = false, UseStructuredContent = true)]
@@ -724,6 +929,26 @@ internal sealed class MapTools
         try
         {
             return await gameThreadDispatcher.InvokeAsync(() => mapFacade.PlaceWaypoint(identifier, x, y, editorColor), cancellationToken);
+        }
+        catch (MapFacadeValidationException ex)
+        {
+            throw new McpException(ex.Message);
+        }
+    }
+
+    [McpServerTool(Name = "edit_waypoints", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false, UseStructuredContent = true)]
+    [Description("Atomically deletes and/or moves existing waypoints. The entire batch is one undo entry and one revision bump. " +
+        "Moving keeps the waypoint's identifier, so scripts and teams that reference it follow it. Waypoints 0 through 7 are multiplayer starting locations.")]
+    public async Task<MCPMapEditResult> EditWaypoints(
+        [Description("Optional identifiers of waypoints to delete.")] List<int> deleteIdentifiers = null,
+        [Description("Optional waypoints to move, each with its identifier and destination cell.")] List<MapWaypointMove> moves = null,
+        CancellationToken cancellationToken = default)
+    {
+        Logger.Log($"{nameof(MapTools)}.{nameof(EditWaypoints)}");
+
+        try
+        {
+            return await gameThreadDispatcher.InvokeAsync(() => mapFacade.EditWaypoints(deleteIdentifiers, moves), cancellationToken);
         }
         catch (MapFacadeValidationException ex)
         {

@@ -133,15 +133,15 @@ public class TerrainObjectListPanel : XNAPanel, ISearchBoxContainer
 
     private void SearchBox_EnterPressed(object sender, EventArgs e)
     {
-        ObjectTreeView.FindNode(SearchBox.Text, true);
+        ObjectTreeView.SelectNextVisibleMatch();
     }
 
     private void SearchBox_TextChanged(object sender, EventArgs e)
     {
         if (string.IsNullOrWhiteSpace(SearchBox.Text) || SearchBox.Text == SearchBox.Suggestion)
-            return;
-
-        ObjectTreeView.FindNode(SearchBox.Text, false);
+            ObjectTreeView.SetFilter(null);
+        else
+            ObjectTreeView.SetFilter(SearchBox.Text);
     }
 
     private Texture2D GetSidebarTextureForTerrainType(TerrainType terrainType, RenderTarget2D renderTarget)

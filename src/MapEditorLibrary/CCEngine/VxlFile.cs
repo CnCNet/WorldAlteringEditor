@@ -35,6 +35,9 @@ public class VxlFile : VirtualFile
     public VxlFile(byte[] buffer, string filename = "") : base(new MemoryStream(buffer), filename, true)
     {
         Initialize();
+
+        // Everything we need has been parsed into the sections, so there's no need to keep the file contents around.
+        ReleaseFileData();
     }
 
 
@@ -96,40 +99,22 @@ public class VxlFile : VirtualFile
 
     };
 
-    public class Voxel
+    /// <summary>
+    /// A single voxel of a span. The X and Y coordinates are implied by the span that contains the voxel.
+    /// Stored as a 3-byte struct so that large voxel sets do not create millions of heap objects.
+    /// </summary>
+    public readonly struct Voxel
     {
-        public byte X;
-        public byte Y;
-        public byte Z;
-        public byte ColorIndex;
-        public byte NormalIndex;
-    };
-
-    public class SectionSpan
-    {
-        public byte X, Y;
-        public int StartIndex;
-        public int EndIndex;
-
-        public byte Height;
-
-        public List<Voxel> Voxels = new();
-
-        public int SpanLength => (EndIndex - StartIndex) + 1;
-        public void Read(VirtualFile file)
+        public Voxel(byte z, byte colorIndex, byte normalIndex)
         {
-            if (StartIndex == -1 || EndIndex == -1)
-                return;
-
-            for (byte z = 0; z < Height;)
-            {
-                z += file.ReadByte(); // skip
-                byte c = file.ReadByte(); // numvoxels
-                for (var i = 0; i < c; ++i)
-                    Voxels.Add(new Voxel { X = X, Y = Y, Z = z++, ColorIndex = file.ReadByte(), NormalIndex = file.ReadByte() });
-                byte c2 = file.ReadByte(); // numvoxels, repeated
-            }
+            Z = z;
+            ColorIndex = colorIndex;
+            NormalIndex = normalIndex;
         }
+
+        public readonly byte Z;
+        public readonly byte ColorIndex;
+        public readonly byte NormalIndex;
     };
 
     public class TransfMatrix
@@ -163,7 +148,11 @@ public class VxlFile : VirtualFile
         private uint unknown2;
 
         // body
-        public SectionSpan[,] Spans;
+        // All voxels of the section in one flat array, grouped by span.
+        // The voxels of the span at (x, y) are located at
+        // [spanVoxelStarts[y * SizeX + x], spanVoxelStarts[y * SizeX + x + 1]).
+        private Voxel[] voxels = Array.Empty<Voxel>();
+        private int[] spanVoxelStarts = new int[1];
 
         // tailer
         public uint StartingSpanOffset;
@@ -198,36 +187,54 @@ public class VxlFile : VirtualFile
         {
             // need to have position at start of bodies
             vxlFile.Seek(StartingSpanOffset, SeekOrigin.Current);
-            Spans = new SectionSpan[SizeX, SizeY];
 
-            for (byte y = 0; y < SizeY; ++y)
+            int spanCount = SizeX * SizeY;
+            var startIndices = new int[spanCount];
+            var endIndices = new int[spanCount];
+
+            for (int i = 0; i < spanCount; i++)
+                startIndices[i] = vxlFile.ReadInt32();
+
+            for (int i = 0; i < spanCount; i++)
+                endIndices[i] = vxlFile.ReadInt32();
+
+            var sectionVoxels = new List<Voxel>();
+            spanVoxelStarts = new int[spanCount + 1];
+
+            // Spans are stored in row-major order (Y outer, X inner), matching our span index.
+            for (int i = 0; i < spanCount; i++)
             {
-                for (byte x = 0; x < SizeX; ++x)
+                spanVoxelStarts[i] = sectionVoxels.Count;
+
+                if (startIndices[i] == -1 || endIndices[i] == -1)
+                    continue;
+
+                for (byte z = 0; z < SizeZ;)
                 {
-                    var s = new SectionSpan();
-                    s.StartIndex = vxlFile.ReadInt32();
-                    s.Height = SizeZ;
-                    s.X = x;
-                    s.Y = y;
-                    Spans[x, y] = s;
+                    z += vxlFile.ReadByte(); // skip
+                    byte c = vxlFile.ReadByte(); // numvoxels
+                    for (var v = 0; v < c; ++v)
+                    {
+                        byte colorIndex = vxlFile.ReadByte();
+                        byte normalIndex = vxlFile.ReadByte();
+                        sectionVoxels.Add(new Voxel(z++, colorIndex, normalIndex));
+                    }
+                    vxlFile.ReadByte(); // numvoxels, repeated
                 }
             }
 
-            for (byte y = 0; y < SizeY; ++y)
-            {
-                for (byte x = 0; x < SizeX; ++x)
-                {
-                    Spans[x, y].EndIndex = vxlFile.ReadInt32();
-                }
-            }
+            spanVoxelStarts[spanCount] = sectionVoxels.Count;
+            voxels = sectionVoxels.ToArray();
+        }
 
-            for (byte y = 0; y < SizeY; ++y)
-            {
-                for (byte x = 0; x < SizeX; ++x)
-                {
-                    Spans[x, y].Read(vxlFile);
-                }
-            }
+        /// <summary>
+        /// Returns the voxels of the span at the given X and Y coordinates within the section.
+        /// </summary>
+        public ReadOnlySpan<Voxel> GetSpanVoxels(int x, int y)
+        {
+            int spanIndex = y * SizeX + x;
+            int start = spanVoxelStarts[spanIndex];
+            return new ReadOnlySpan<Voxel>(voxels, start, spanVoxelStarts[spanIndex + 1] - start);
         }
 
         public void ReadTailer(VxlFile vxlFile)
@@ -265,13 +272,6 @@ public class VxlFile : VirtualFile
                 default:
                     throw new ArgumentException("Voxel normals index ranges from 1 to 4");
             }
-        }
-
-        public Voxel GetVoxel(uint x, uint y, uint z)
-        {
-            if (x < Spans.GetLength(0) && y < Spans.GetLength(1) && z < Spans[x, y].Voxels.Count)
-                return Spans[x, y].Voxels[(int)z];
-            return null;
         }
 
         public Vector3 GetNormal(byte p)
