@@ -1316,7 +1316,10 @@ public static class MapLoader
             }
 
             house.HouseType = houseType;
-            if (houseType != null)
+
+            // In RA2/YR, houses and countries are separate sections with separate colors,
+            // so a country that has its own color must not take the color of the house.
+            if (houseType != null && (!Constants.IsRA2YR || string.IsNullOrWhiteSpace(houseType.Color)))
             {
                 houseType.Color = house.Color;
                 houseType.XNAColor = house.XNAColor;
