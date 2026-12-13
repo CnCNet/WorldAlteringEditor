@@ -32,22 +32,22 @@ public class TriggersWindow : INItializableWindow
     private const string DifficultyEasyGlobalName = "Difficulty Easy";
 
     public TriggersWindow(WindowManager windowManager, Map map, EditorState editorState, ICursorActionTarget cursorActionTarget,
-        ReferenceListWindow referenceListWindow) : base(windowManager)
+        ReferenceListWindow referenceListWindow, Action<object> navigateToReference) : base(windowManager)
     {
         this.map = map;
         this.editorState = editorState;
         this.cursorActionTarget = cursorActionTarget;
         this.referenceListWindow = referenceListWindow;
+        this.navigateToReference = navigateToReference;
 
         placeCellTagCursorAction = new PlaceCellTagCursorAction(cursorActionTarget);
         changeAttachedTagCursorAction = new ChangeAttachedTagCursorAction(cursorActionTarget);
         copiedTriggerData = new CopiedTriggerData();
     }
 
-    public event EventHandler<TeamTypeEventArgs> TeamTypeOpened;
-
     private readonly Map map;
     private readonly ReferenceListWindow referenceListWindow;
+    private readonly Action<object> navigateToReference;
     private readonly ICursorActionTarget cursorActionTarget;
     private readonly PlaceCellTagCursorAction placeCellTagCursorAction;
     private readonly ChangeAttachedTagCursorAction changeAttachedTagCursorAction;
@@ -56,6 +56,7 @@ public class TriggersWindow : INItializableWindow
     {
         TriggerParamType.Trigger,
         TriggerParamType.TeamType,
+        TriggerParamType.LocalVariable,
         TriggerParamType.Waypoint,
         TriggerParamType.WaypointZZ
     };
@@ -1495,12 +1496,20 @@ public class TriggersWindow : INItializableWindow
                 break;
 
             case TriggerParamType.TeamType:
-                var teamTypeId = parameterValue;
-                var teamType = map.TeamTypes.Find(teamType => teamType.ININame == teamTypeId);
-                if (teamType == null) 
+                var teamType = map.TeamTypes.Find(t => t.ININame == parameterValue);
+                if (teamType != null)
+                    navigateToReference(teamType);
+
+                break;
+
+            case TriggerParamType.LocalVariable:
+                if (!int.TryParse(parameterValue, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int variableIndex))
                     break;
 
-                OpenTeamType(teamType);
+                var localVariable = map.LocalVariables.Find(v => v.Index == variableIndex);
+                if (localVariable != null)
+                    navigateToReference(localVariable);
+
                 break;
 
             case TriggerParamType.Waypoint:
@@ -2958,11 +2967,6 @@ public class TriggersWindow : INItializableWindow
         }
 
         return intValue + " " + objectTypeList[intValue].GetEditorDisplayName();
-    }
-
-    private void OpenTeamType(TeamType teamType)
-    {
-        TeamTypeOpened?.Invoke(this, new TeamTypeEventArgs(teamType));
     }
 
     private void OpenCreateRandomTriggersSetWindow()

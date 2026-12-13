@@ -19,26 +19,16 @@ public enum AITriggerSortMode
     ColorThenName,
 }
 
-public class TeamTypeEventArgs : EventArgs
-{
-    public TeamTypeEventArgs(TeamType teamType)
-    {
-        TeamType = teamType;
-    }
-
-    public TeamType TeamType { get; }
-}
-
 public class AITriggersWindow : INItializableWindow
 {
-    public AITriggersWindow(WindowManager windowManager, Map map) : base(windowManager)
+    public AITriggersWindow(WindowManager windowManager, Map map, Action<object> navigateToReference) : base(windowManager)
     {
         this.map = map;
+        this.navigateToReference = navigateToReference;
     }
 
     private readonly Map map;
-
-    public event EventHandler<TeamTypeEventArgs> TeamTypeOpened;
+    private readonly Action<object> navigateToReference;
 
     private EditorListBox lbAITriggers;
     private EditorSuggestionTextBox tbFilter;
@@ -291,7 +281,7 @@ public class AITriggersWindow : INItializableWindow
         if (editedAITrigger == null || editedAITrigger.PrimaryTeam == null)
             return;
 
-        OpenTeamType(editedAITrigger.PrimaryTeam);
+        navigateToReference(editedAITrigger.PrimaryTeam);
     }
 
     private void BtnOpenSecondaryTeam_LeftClick(object sender, EventArgs e)
@@ -299,12 +289,7 @@ public class AITriggersWindow : INItializableWindow
         if (editedAITrigger == null || editedAITrigger.SecondaryTeam == null)
             return;
 
-        OpenTeamType(editedAITrigger.SecondaryTeam);
-    }
-
-    private void OpenTeamType(TeamType teamType)
-    {
-        TeamTypeOpened?.Invoke(this, new TeamTypeEventArgs(teamType));
+        navigateToReference(editedAITrigger.SecondaryTeam);
     }
 
     private void BtnNew_LeftClick(object sender, EventArgs e)

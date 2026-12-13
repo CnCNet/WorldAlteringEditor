@@ -62,8 +62,8 @@ public class WindowController : XNAWindowController
         BasicSectionConfigWindow = new BasicSectionConfigWindow(WindowParentControl.WindowManager, map);
         RegisterWindow(BasicSectionConfigWindow);
 
-        var referenceListWindow = new ReferenceListWindow(WindowParentControl.WindowManager,
-            target => NavigateToReference(target, map, cursorActionTarget, notificationManager));
+        Action<object> navigateToReference = target => NavigateToReference(target, map, cursorActionTarget, notificationManager);
+        var referenceListWindow = new ReferenceListWindow(WindowParentControl.WindowManager, navigateToReference);
         RegisterWindow(referenceListWindow);
 
         TaskForcesWindow = new TaskforcesWindow(WindowParentControl.WindowManager, map, referenceListWindow);
@@ -75,13 +75,13 @@ public class WindowController : XNAWindowController
         TeamTypesWindow = new TeamTypesWindow(WindowParentControl.WindowManager, map, referenceListWindow);
         RegisterWindow(TeamTypesWindow);
 
-        TriggersWindow = new TriggersWindow(WindowParentControl.WindowManager, map, editorState, cursorActionTarget, referenceListWindow);
+        TriggersWindow = new TriggersWindow(WindowParentControl.WindowManager, map, editorState, cursorActionTarget, referenceListWindow, navigateToReference);
         RegisterWindow(TriggersWindow);
 
         TagsWindow = new TagsWindow(WindowParentControl.WindowManager, map);
         RegisterWindow(TagsWindow);
 
-        AITriggersWindow = new AITriggersWindow(WindowParentControl.WindowManager, map);
+        AITriggersWindow = new AITriggersWindow(WindowParentControl.WindowManager, map, navigateToReference);
         RegisterWindow(AITriggersWindow);
 
         PlaceWaypointWindow = new PlaceWaypointWindow(WindowParentControl.WindowManager, map, cursorActionTarget.MutationManager, cursorActionTarget.MutationTarget);
@@ -90,8 +90,7 @@ public class WindowController : XNAWindowController
         LocalVariablesWindow = new LocalVariablesWindow(WindowParentControl.WindowManager, map, referenceListWindow);
         RegisterWindow(LocalVariablesWindow);
 
-        TriggerGraphWindow = new TriggerGraphWindow(WindowParentControl.WindowManager, map, referenceListWindow,
-            target => NavigateToReference(target, map, cursorActionTarget, notificationManager));
+        TriggerGraphWindow = new TriggerGraphWindow(WindowParentControl.WindowManager, map, referenceListWindow, navigateToReference);
         RegisterWindow(TriggerGraphWindow);
 
         StructureOptionsWindow = new StructureOptionsWindow(WindowParentControl.WindowManager, map, editorState);
@@ -155,8 +154,7 @@ public class WindowController : XNAWindowController
         FindWaypointWindow = new FindWaypointWindow(WindowParentControl.WindowManager, map, cursorActionTarget);
         RegisterWindow(FindWaypointWindow);
 
-        ObjectListWindow = new ObjectListWindow(WindowParentControl.WindowManager, map, cursorActionTarget,
-            trigger => NavigateToReference(trigger, map, cursorActionTarget, notificationManager));
+        ObjectListWindow = new ObjectListWindow(WindowParentControl.WindowManager, map, cursorActionTarget, navigateToReference);
         RegisterWindow(ObjectListWindow);
 
         DeletionModeConfigurationWindow = new DeletionModeConfigurationWindow(WindowParentControl.WindowManager, editorState);
@@ -188,8 +186,6 @@ public class WindowController : XNAWindowController
         TeamTypesWindow.TaskForceOpened += TeamTypesWindow_TaskForceOpened;
         TeamTypesWindow.ScriptOpened += TeamTypesWindow_ScriptOpened;
         TeamTypesWindow.TagOpened += Window_TagOpened;
-        AITriggersWindow.TeamTypeOpened += AITriggersWindow_TeamTypeOpened;
-        TriggersWindow.TeamTypeOpened += TriggersWindow_TeamTypeOpened;
         StructureOptionsWindow.TagOpened += Window_TagOpened;
         VehicleOptionsWindow.TagOpened += Window_TagOpened;
         InfantryOptionsWindow.TagOpened += Window_TagOpened;
@@ -276,21 +272,11 @@ public class WindowController : XNAWindowController
         ScriptsWindow.SelectScript(e.Script, reveal: true);
     }
 
-    private void AITriggersWindow_TeamTypeOpened(object sender, TeamTypeEventArgs e)
-    {
-        TeamTypesWindow.Open();
-        TeamTypesWindow.SelectTeamType(e.TeamType, reveal: true);
-    }
-
-    private void TriggersWindow_TeamTypeOpened(object sender, TeamTypeEventArgs e) => AITriggersWindow_TeamTypeOpened(sender, e);
-
     public override void Clear()
     {
         TeamTypesWindow.TaskForceOpened -= TeamTypesWindow_TaskForceOpened;
         TeamTypesWindow.ScriptOpened -= TeamTypesWindow_ScriptOpened;
         TeamTypesWindow.TagOpened -= Window_TagOpened;
-        AITriggersWindow.TeamTypeOpened -= AITriggersWindow_TeamTypeOpened;
-        TriggersWindow.TeamTypeOpened -= TriggersWindow_TeamTypeOpened;
         StructureOptionsWindow.TagOpened -= Window_TagOpened;
         VehicleOptionsWindow.TagOpened -= Window_TagOpened;
         InfantryOptionsWindow.TagOpened -= Window_TagOpened;
