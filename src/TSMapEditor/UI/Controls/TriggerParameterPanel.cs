@@ -71,7 +71,11 @@ public class TriggerParameterPanel : XNAScrollPanel
         targetButton.AllowClick = goToTarget != null;
         targetButton.LeftClick += (s, e) => goToTarget(parameterIndex);
         ContentPanel.AddChild(targetButton);
-        toolTips.Add(new ToolTip(WindowManager, targetButton) { Text = Translate(this, "GoToTarget.ToolTip", "Go To Target") });
+
+        if (targetButton.AllowClick)
+            toolTips.Add(new ToolTip(WindowManager, targetButton) { Text = Translate(this, "GoToTarget.ToolTip", "Go To Target") });
+        else
+            toolTips.Add(new ToolTip(WindowManager, targetButton) { Text = Translate(this, "GoToTarget.NotSupportedToolTip", "Go To Target is not supported for this parameter type") });
 
         var row = new ParameterRow { ParameterIndex = parameterIndex, Label = label, TextBox = textBox,
             PresetButton = presetButton, TargetButton = targetButton };
