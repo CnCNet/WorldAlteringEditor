@@ -84,6 +84,7 @@ public class SettingsPanel : INItializableWindow
     private XNACheckBox chkBorderless;
     private XNADropDown ddTheme;
     private XNADropDown ddScrollRate;
+    private XNADropDown ddPowerSavingMode;
     private XNACheckBox chkUseSpriteFonts;
     private XNACheckBox chkGraphicsLevel;
     private XNACheckBox chkEnableWindowGlassEffect;
@@ -154,6 +155,16 @@ public class SettingsPanel : INItializableWindow
             ddScrollRate.AddItem(new XNADropDownItem() { Text = scrollRateNames[i], Tag = scrollRateValues[i] });
         }
 
+        ddPowerSavingMode = FindChild<XNADropDown>(nameof(ddPowerSavingMode));
+        foreach (var mode in Enum.GetValues<PowerSavingMode>())
+        {
+            ddPowerSavingMode.AddItem(new XNADropDownItem()
+            {
+                Text = Translate(this, "PowerSavingMode" + mode, mode.ToString()),
+                Tag = mode
+            });
+        }
+
         chkBorderless = FindChild<XNACheckBox>(nameof(chkBorderless));
 
         chkUseSpriteFonts = FindChild<XNACheckBox>(nameof(chkUseSpriteFonts));
@@ -217,6 +228,7 @@ public class SettingsPanel : INItializableWindow
             selectedTheme = ddTheme.Items.FindIndex(i => i.Text == "Default");
         ddTheme.SelectedIndex = selectedTheme;
         ddScrollRate.SelectedIndex = ddScrollRate.Items.FindIndex(item => (int)item.Tag == userSettings.ScrollRate.GetValue());
+        ddPowerSavingMode.SelectedIndex = ddPowerSavingMode.Items.FindIndex(item => (PowerSavingMode)item.Tag == userSettings.PowerSaving.GetValue());
 
         chkBorderless.Checked = userSettings.Borderless;
         chkUseSpriteFonts.Checked = userSettings.UseSpriteFonts;
@@ -263,6 +275,9 @@ public class SettingsPanel : INItializableWindow
         userSettings.Theme.UserDefinedValue = ddTheme.SelectedItem.Text;
         if (ddScrollRate.SelectedItem != null)
             userSettings.ScrollRate.UserDefinedValue = (int)ddScrollRate.SelectedItem.Tag;
+
+        if (ddPowerSavingMode.SelectedItem != null)
+            userSettings.PowerSaving.UserDefinedValue = (PowerSavingMode)ddPowerSavingMode.SelectedItem.Tag;
 
         userSettings.Borderless.UserDefinedValue = chkBorderless.Checked;
         userSettings.FullscreenWindowed.UserDefinedValue = chkBorderless.Checked;

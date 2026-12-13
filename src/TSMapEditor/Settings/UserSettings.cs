@@ -7,6 +7,13 @@ using System.Threading.Tasks;
 
 namespace TSMapEditor.Settings;
 
+public enum PowerSavingMode
+{
+    None = 0,
+    Moderate = 1,
+    Aggressive = 2
+}
+
 public class UserSettings : IniSettings
 {
     private const string General = "General";
@@ -73,6 +80,7 @@ public class UserSettings : IniSettings
     public BoolSetting ConserveVRAM { get; } = new BoolSetting(Display, nameof(ConserveVRAM), false);
     public BoolSetting EnableWindowGlassEffect { get; } = new BoolSetting(Display, nameof(EnableWindowGlassEffect), true);
     public BoolSetting EnableWindowDropShadowEffect { get; } = new BoolSetting(Display, nameof(EnableWindowDropShadowEffect), true);
+    public EnumSetting<PowerSavingMode> PowerSaving { get; } = new EnumSetting<PowerSavingMode>(Display, nameof(PowerSavingMode), PowerSavingMode.Moderate);
 
     public IntSetting ScrollRate { get; } = new IntSetting(MapView, nameof(ScrollRate), 15);
     public IntSetting MapWideOverlayOpacity { get; } = new IntSetting(MapView, nameof(MapWideOverlayOpacity), 50);

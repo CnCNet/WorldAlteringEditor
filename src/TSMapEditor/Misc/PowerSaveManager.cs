@@ -25,6 +25,7 @@ public class PowerSaveManager : IPowerSaveManager
     // Keep running updates between redraws so input and UI state can request the next frame.
     // Use a slower update interval while the window is inactive.
     private const double InactiveUpdateIntervalMilliseconds = 100.0;
+    private const int ModerateRedrawIntervalMilliseconds = 1000;
 
     public PowerSaveManager(Game game)
     {
@@ -37,6 +38,8 @@ public class PowerSaveManager : IPowerSaveManager
 
     private bool redrawRequested;
     private bool wasActiveOnPreviousFrame;
+
+    private long lastDrawTime;
 
     public void RequestRedraw()
     {
@@ -62,6 +65,19 @@ public class PowerSaveManager : IPowerSaveManager
 
     public bool ShouldDraw()
     {
+        if (UserSettings.Instance.PowerSaving == PowerSavingMode.None)
+            return true;
+
+        if (UserSettings.Instance.PowerSaving == PowerSavingMode.Moderate)
+        {
+            long now = Environment.TickCount64;
+            if (now - lastDrawTime >= ModerateRedrawIntervalMilliseconds)
+                RequestRedraw();
+
+            if (redrawRequested)
+                lastDrawTime = now;
+        }
+
         if (!redrawRequested)
             return false;
 
