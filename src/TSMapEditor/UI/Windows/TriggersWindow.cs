@@ -57,6 +57,8 @@ public class TriggersWindow : INItializableWindow
         TriggerParamType.Trigger,
         TriggerParamType.TeamType,
         TriggerParamType.LocalVariable,
+        TriggerParamType.House,
+        TriggerParamType.HouseType,
         TriggerParamType.Waypoint,
         TriggerParamType.WaypointZZ
     };
@@ -1502,6 +1504,30 @@ public class TriggersWindow : INItializableWindow
 
                 break;
 
+            case TriggerParamType.House:
+                if (!int.TryParse(parameterValue, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int houseIndex))
+                    break;
+
+                if (houseIndex < 0 || houseIndex >= map.Houses.Count)
+                    break;
+
+                navigateToReference(map.Houses[houseIndex]);
+
+                break;
+            case TriggerParamType.HouseType:
+                if (!int.TryParse(parameterValue, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int houseTypeIndex))
+                    break;
+
+                var houseTypes = map.GetHouseTypes();
+
+                if (houseTypeIndex < 0 || houseTypeIndex >= houseTypes.Count)
+                    break;
+
+                House houseUsingHouseType = map.Houses.Find(h => h.HouseType == houseTypes[houseTypeIndex]);
+                if (houseUsingHouseType != null)
+                    navigateToReference(houseUsingHouseType);
+
+                break;
             case TriggerParamType.LocalVariable:
                 if (!int.TryParse(parameterValue, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int variableIndex))
                     break;
@@ -2704,7 +2730,7 @@ public class TriggersWindow : INItializableWindow
                 if (intParseSuccess)
                 {
                     var houses = map.GetHouses();
-                    if (intValue >= houses.Count)
+                    if (intValue < 0 || intValue >= houses.Count)
                         goto case TriggerParamType.Unused;
 
                     return houses[intValue].XNAColor;
@@ -2776,7 +2802,7 @@ public class TriggersWindow : INItializableWindow
                 if (intParseSuccess)
                 {
                     var houses = map.GetHouses();
-                    if (intValue >= houses.Count)
+                    if (intValue < 0 || intValue >= houses.Count)
                         return intValue.ToString() + Translate(this, "UnknownHouse", " - Unknown House");
 
                     return intValue + " " + houses[intValue].ININame;

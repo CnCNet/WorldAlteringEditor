@@ -205,6 +205,11 @@ public class WindowController : XNAWindowController
                 TriggersWindow.SelectTrigger(trigger, reveal: true);
                 break;
 
+            case House house when map.Houses.Contains(house):
+                HousesWindow.Open();
+                HousesWindow.SelectHouse(house);
+                break;
+
             case LocalVariable localVariable when map.LocalVariables.Contains(localVariable):
                 LocalVariablesWindow.Open();
                 LocalVariablesWindow.SelectLocalVariable(localVariable);

@@ -537,6 +537,18 @@ public class HousesWindow : INItializableWindow
         RefreshHouseStats();
     }
 
+    public void SelectHouse(House house)
+    {
+        int index = lbHouseList.Items.FindIndex(item => item.Tag == house);
+        if (index == lbHouseList.SelectedIndex)
+            LbHouseList_SelectedIndexChanged(this, EventArgs.Empty);
+        else
+            lbHouseList.SelectedIndex = index;
+
+        if (index >= 0)
+            lbHouseList.ScrollToSelectedElement();
+    }
+
     private void ListHouses()
     {
         lbHouseList.Clear();
