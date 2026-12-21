@@ -26,7 +26,7 @@ public class PlaceTerrainObjectMutation : Mutation, ICheckableMutation
     private readonly TerrainType terrainType;
     private readonly Point2D cellCoords;
     private readonly BrushSize brushSize;
-    private readonly List<Point2D> placedCells = new List<Point2D>();
+    private readonly TerrainObjectPlacement placement = new TerrainObjectPlacement();
 
     public override string GetDisplayString()
     {
@@ -46,29 +46,13 @@ public class PlaceTerrainObjectMutation : Mutation, ICheckableMutation
 
     public override void Perform()
     {
-        placedCells.Clear();
-
-        foreach (Point2D coords in brushSize.GetCells(cellCoords))
-        {
-            var tile = Map.GetTile(coords);
-            if (tile == null || tile.TerrainObject != null)
-                continue;
-
-            var terrainObject = new TerrainObject(terrainType, coords);
-            Map.AddTerrainObject(terrainObject);
-            placedCells.Add(coords);
-        }
-
+        placement.Paint(Map, brushSize.GetCells(cellCoords), () => terrainType);
         MutationTarget.InvalidateMap();
     }
 
     public override void Undo()
     {
-        foreach (Point2D coords in placedCells)
-        {
-            Map.RemoveTerrainObject(coords);
-        }
-
+        placement.Undo(Map);
         MutationTarget.InvalidateMap();
     }
 }

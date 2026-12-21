@@ -21,6 +21,7 @@ public class CloneObjectMutation : Mutation
     private AbstractObject objectToClone;
     private Point2D clonePosition;
     private AbstractObject placedClone;
+    private Overlay removedOverlay;
 
     public override string GetDisplayString()
     {
@@ -59,7 +60,8 @@ public class CloneObjectMutation : Mutation
             case RTTIType.Terrain:
                 var terrainObject = (TerrainObject)clone;
                 terrainObject.Position = clonePosition;
-                MutationTarget.Map.AddTerrainObject(terrainObject);
+                Map.AddTerrainObject(terrainObject);
+                removedOverlay = TerrainObjectPlacement.RemoveResourceUnderSpawner(Map, terrainObject);
                 break;
             case RTTIType.CellTag:
                 var cellTag = (CellTag)clone;
@@ -96,6 +98,9 @@ public class CloneObjectMutation : Mutation
                 break;
             case RTTIType.Terrain:
                 Map.RemoveTerrainObject((TerrainObject)placedClone);
+                if (removedOverlay != null)
+                    Map.GetTileOrFail(clonePosition).Overlay = removedOverlay;
+
                 break;
             case RTTIType.CellTag:
                 Map.RemoveCellTagFrom(clonePosition);

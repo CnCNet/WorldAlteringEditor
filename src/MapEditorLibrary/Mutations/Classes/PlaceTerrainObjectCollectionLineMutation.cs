@@ -1,6 +1,5 @@
 using MapEditorLibrary.Configuration;
 using MapEditorLibrary.GameMath;
-using MapEditorLibrary.Models;
 
 namespace MapEditorLibrary.Mutations.Classes;
 
@@ -23,8 +22,7 @@ public class PlaceTerrainObjectCollectionLineMutation : Mutation
     private readonly Direction direction;
     private readonly int length;
     private readonly BrushSize brushSize;
-
-    private List<Point2D> placedCells = new List<Point2D>();
+    private readonly TerrainObjectPlacement placement = new TerrainObjectPlacement();
 
     public override string GetDisplayString()
     {
@@ -36,33 +34,14 @@ public class PlaceTerrainObjectCollectionLineMutation : Mutation
 
     public override void Perform()
     {
-        placedCells.Clear();
-
-        foreach (Point2D coords in brushSize.GetCellsAlongLine(sourceCoords, direction, length))
-        {
-            var tile = MutationTarget.Map.GetTile(coords);
-            if (tile == null)
-                continue;
-
-            if (tile.TerrainObject != null)
-                continue;
-
-            var collectionEntry = terrainObjectCollection.Entries[MutationTarget.Randomizer.GetRandomNumber(0, terrainObjectCollection.Entries.Length - 1)];
-            var terrainObject = new TerrainObject(collectionEntry.TerrainType, coords);
-            MutationTarget.Map.AddTerrainObject(terrainObject);
-            placedCells.Add(coords);
-        }
-
+        placement.Paint(Map, brushSize.GetCellsAlongLine(sourceCoords, direction, length), () =>
+            terrainObjectCollection.Entries[MutationTarget.Randomizer.GetRandomNumber(0, terrainObjectCollection.Entries.Length - 1)].TerrainType);
         MutationTarget.InvalidateMap();
     }
 
     public override void Undo()
     {
-        foreach (Point2D coords in placedCells)
-        {
-            MutationTarget.Map.RemoveTerrainObject(coords);
-        }
-
+        placement.Undo(Map);
         MutationTarget.InvalidateMap();
     }
 }

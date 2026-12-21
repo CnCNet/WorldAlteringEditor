@@ -442,7 +442,7 @@ public class PasteTerrainMutation : Mutation
     private OriginalCellTerrainData[] terrainUndoData;
     private OriginalOverlayInfo[] overlayUndoData;
     private OriginalSmudgeInfo[] smudgeUndoData;
-    private Point2D[] terrainObjectCells;
+    private readonly TerrainObjectPlacement terrainObjectPlacement = new TerrainObjectPlacement();
     private Point2D[] vehicleCells;
     private Point2D[] structureCells;
     private PlacedInfantryInfo[] infantryLocations;
@@ -565,8 +565,6 @@ public class PasteTerrainMutation : Mutation
         // Terrain Objects
         // ***************
 
-        var terrainObjectCells = new List<Point2D>();
-
         foreach (var entry in copiedMapData.CopiedMapEntries.FindAll(e => e.EntryType == CopiedEntryType.TerrainObject))
         {
             var copiedTerrainObjectEntry = entry as CopiedTerrainObjectEntry;
@@ -583,11 +581,8 @@ public class PasteTerrainMutation : Mutation
             if (terrainType == null)
                 continue;
 
-            terrainObjectCells.Add(cellCoords);
-            MutationTarget.Map.AddTerrainObject(new TerrainObject(terrainType, cellCoords));
+            terrainObjectPlacement.Place(Map, terrainType, cellCoords);
         }
-
-        this.terrainObjectCells = terrainObjectCells.ToArray();
 
         // ********
         // Vehicles
@@ -764,6 +759,9 @@ public class PasteTerrainMutation : Mutation
             cell.Level = originalTerrainData.HeightLevel;
         }
 
+        // A pasted terrain object may have removed an overlay from the same paste.
+        terrainObjectPlacement.Undo(Map);
+
         foreach (OriginalOverlayInfo info in overlayUndoData)
         {
             var cell = MutationTarget.Map.GetTile(info.CellCoords);
@@ -791,11 +789,6 @@ public class PasteTerrainMutation : Mutation
             }
 
             cell.Smudge.SmudgeType = Map.Rules.SmudgeTypes[info.SmudgeTypeIndex];
-        }
-
-        foreach (Point2D cellCoords in terrainObjectCells)
-        {
-            MutationTarget.Map.RemoveTerrainObject(cellCoords);
         }
 
         foreach (Point2D cellCoords in vehicleCells)

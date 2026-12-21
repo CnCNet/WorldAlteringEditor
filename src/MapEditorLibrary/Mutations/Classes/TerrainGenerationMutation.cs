@@ -406,14 +406,14 @@ public class TerrainGenerationMutation : Mutation
     private List<OriginalCellTerrainData> undoData;
     private HashSet<Point2D> undoDataCellCoords;
     private HashSet<Point2D> terrainCellWriteCoords;
-    private List<TerrainObject> placedTerrainObjects;
+    private readonly TerrainObjectPlacement terrainObjectPlacement = new TerrainObjectPlacement();
     private List<Point2D> placedOverlayCellCoords;
     private List<Point2D> placedSmudgeCellCoords;
 
     private bool wasPerformedWithAutoLatOn;
 
     public int TerrainCellWriteCount => terrainCellWriteCoords?.Count ?? 0;
-    public int PlacedTerrainObjectCount => placedTerrainObjects?.Count ?? 0;
+    public int PlacedTerrainObjectCount => terrainObjectPlacement.Count;
     public int PlacedOverlayCount => placedOverlayCellCoords?.Count ?? 0;
     public int PlacedSmudgeCount => placedSmudgeCellCoords?.Count ?? 0;
     public bool AutoLATApplied => wasPerformedWithAutoLatOn;
@@ -439,16 +439,13 @@ public class TerrainGenerationMutation : Mutation
             mapCell.Level = originalTerrainData.HeightLevel;
         }
 
-        foreach (var terrainObject in placedTerrainObjects)
-        {
-            MutationTarget.Map.RemoveTerrainObject(terrainObject);
-        }
-
         foreach (var cellCoords in placedOverlayCellCoords)
         {
             var mapCell = MutationTarget.Map.GetTile(cellCoords);
             mapCell.Overlay = null;
         }
+
+        terrainObjectPlacement.Undo(Map);
 
         foreach (var cellCoords in placedSmudgeCellCoords)
         {
@@ -468,7 +465,6 @@ public class TerrainGenerationMutation : Mutation
         undoData = new List<OriginalCellTerrainData>();
         undoDataCellCoords = new HashSet<Point2D>();
         terrainCellWriteCoords = new HashSet<Point2D>();
-        placedTerrainObjects = new List<TerrainObject>();
         placedOverlayCellCoords = new List<Point2D>();
         placedSmudgeCellCoords = new List<Point2D>();
         wasPerformedWithAutoLatOn = false;
@@ -550,7 +546,12 @@ public class TerrainGenerationMutation : Mutation
                 }
 
                 if (cell.TerrainObject != null)
+                {
+                    if (cell.TerrainObject.TerrainType.SpawnsTiberium && overlayGroup.OverlayType.Tiberium)
+                        continue;
+
                     chance = overlayGroup.OverlapChance;
+                }
 
                 if (cell.Overlay != null && cell.Overlay.OverlayType != null)
                     continue;
@@ -749,8 +750,7 @@ public class TerrainGenerationMutation : Mutation
 
     private void PlaceTreeGroupOnCell(Point2D cellCoords, TerrainType treeGroup)
     {
-        var terrainObject = new TerrainObject(treeGroup, cellCoords);
-        MutationTarget.Map.AddTerrainObject(terrainObject);
+        terrainObjectPlacement.Place(Map, treeGroup, cellCoords);
 
         if (treeGroup.ImpassableCells != null)
         {
@@ -761,7 +761,5 @@ public class TerrainGenerationMutation : Mutation
         {
             occupiedCells.Add(cellCoords);
         }
-
-        placedTerrainObjects.Add(terrainObject);
     }
 }

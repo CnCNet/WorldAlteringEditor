@@ -23,8 +23,7 @@ public class PlaceTerrainObjectLineMutation : Mutation
     private readonly Direction direction;
     private readonly int length;
     private readonly BrushSize brushSize;
-
-    private List<Point2D> placedCells;
+    private readonly TerrainObjectPlacement placement = new TerrainObjectPlacement();
 
     public override string GetDisplayString()
     {
@@ -36,32 +35,13 @@ public class PlaceTerrainObjectLineMutation : Mutation
 
     public override void Perform()
     {
-        placedCells = new List<Point2D>();
-
-        foreach (Point2D coords in brushSize.GetCellsAlongLine(sourceCoords, direction, length))
-        {
-            var tile = MutationTarget.Map.GetTile(coords);
-            if (tile == null)
-                continue;
-
-            if (tile.TerrainObject != null)
-                continue;
-
-            var terrainObject = new TerrainObject(terrainType, coords);
-            MutationTarget.Map.AddTerrainObject(terrainObject);
-            placedCells.Add(coords);
-        }
-
+        placement.Paint(Map, brushSize.GetCellsAlongLine(sourceCoords, direction, length), () => terrainType);
         MutationTarget.InvalidateMap();
     }
 
     public override void Undo()
     {
-        foreach (Point2D coords in placedCells)
-        {
-            MutationTarget.Map.RemoveTerrainObject(coords);
-        }
-
+        placement.Undo(Map);
         MutationTarget.InvalidateMap();
     }
 }

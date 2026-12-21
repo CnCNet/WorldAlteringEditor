@@ -1,6 +1,7 @@
 using MapEditorLibrary.GameMath;
 using MapEditorLibrary.Models;
 using MapEditorLibrary.Mutations;
+using MapEditorLibrary.Mutations.Classes;
 
 namespace MapEditorMCP.MCPMutations;
 
@@ -21,7 +22,7 @@ public sealed class PlaceTerrainObjectBatchMutation : Mutation
     }
 
     private readonly List<(TerrainType TerrainType, Point2D CellCoords)> placements;
-    private readonly List<Point2D> placedCellCoords = new();
+    private readonly TerrainObjectPlacement placement = new();
 
     public override string GetDisplayString()
     {
@@ -39,28 +40,15 @@ public sealed class PlaceTerrainObjectBatchMutation : Mutation
                 throw new InvalidOperationException($"Cell {cellCoords} already contains a terrain object.");
         }
 
-        placedCellCoords.Clear();
-
         foreach ((TerrainType terrainType, Point2D cellCoords) in placements)
-        {
-            Map.AddTerrainObject(new TerrainObject(terrainType, cellCoords));
-            placedCellCoords.Add(cellCoords);
-        }
+            placement.Place(Map, terrainType, cellCoords);
 
         MutationTarget.InvalidateMap();
     }
 
     public override void Undo()
     {
-        RemovePlacedTerrainObjects();
+        placement.Undo(Map);
         MutationTarget.InvalidateMap();
-    }
-
-    private void RemovePlacedTerrainObjects()
-    {
-        for (int i = placedCellCoords.Count - 1; i >= 0; i--)
-            Map.RemoveTerrainObject(placedCellCoords[i]);
-
-        placedCellCoords.Clear();
     }
 }
