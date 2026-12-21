@@ -17,6 +17,15 @@ public static class Helpers
 {
     public static readonly RTTIType[] SupportedCloneTypes = [ RTTIType.Terrain, RTTIType.CellTag ];
 
+    /// <summary>
+    /// Checks whether "Only Paint on Clear" allows overwriting a tile's terrain.
+    /// </summary>
+    public static bool CanPaintTerrain(MapTile mapTile, int newTileIndex, bool onlyPaintOnClearGround)
+    {
+        // Painting Clear can erase existing terrain even when painting is restricted to clear ground.
+        return !onlyPaintOnClearGround || newTileIndex == MapTile.ClearGroundTileIndex || mapTile.IsClearGround();
+    }
+
     public static bool IsStringNoneValue(string str)
     {
         return str.Equals(Constants.NoneValue1, StringComparison.InvariantCultureIgnoreCase) ||

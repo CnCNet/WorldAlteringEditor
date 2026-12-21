@@ -105,7 +105,7 @@ public class PlaceTerrainTileMutation : Mutation, ICheckableMutation
                 int cy = TargetCellCoords.Y + (offset.Y * Tile.Height) + i / Tile.Width;
 
                 var mapTile = MutationTarget.Map.GetTile(TargetCellCoords + new Point2D(offset.X * Tile.Width, offset.Y * Tile.Height) + subTileOffset.Value);
-                if (mapTile != null && (!OnlyPaintOnClearGround || mapTile.IsClearGround()))
+                if (mapTile != null && Helpers.CanPaintTerrain(mapTile, Tile.TileID, OnlyPaintOnClearGround))
                 {
                     AddCellToUndoData(mapTile.CoordsToPoint());
                     mapTile.ChangeTileIndex(Tile.TileID, (byte)i);

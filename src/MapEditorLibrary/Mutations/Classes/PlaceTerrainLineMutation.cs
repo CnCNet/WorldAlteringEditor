@@ -164,7 +164,7 @@ public class PlaceTerrainLineMutation : Mutation
 
             Point2D cellCoords = coords + subTileOffset.Value;
             var cell = Map.GetTile(cellCoords);
-            if (cell == null || (onlyPaintOnClearGround && !cell.IsClearGround()))
+            if (cell == null || !Helpers.CanPaintTerrain(cell, tile.TileID, onlyPaintOnClearGround))
                 continue;
 
             if (!placedTerrainCellCoords.Add(cellCoords))

@@ -213,7 +213,7 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
 
                 var mapTile = Map.GetTile(adjustedCellCoords + new Point2D(offset.X * Tile.Width, offset.Y * Tile.Height) + subTileOffset.Value);
 
-                if (mapTile != null && (!CursorActionTarget.OnlyPaintOnClearGround || mapTile.IsClearGround()))
+                if (mapTile != null && Helpers.CanPaintTerrain(mapTile, Tile.TileID, CursorActionTarget.OnlyPaintOnClearGround))
                 {
                     int previewLevel = Math.Min(originLevel + Tile.GetSubTile(i).TmpImage.Height, Constants.MaxMapHeightLevel);
                     mapTile.ApplyPreview(Tile, i, previewLevel, Map.Lighting, CursorActionTarget.LightingPreviewState, MutationTarget.LightDisabledLightSources);
@@ -287,8 +287,7 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
         return target == null ? Array.Empty<(Point2D, bool)>() : FillTerrainAreaMutation.GetMirroredSeeds(Map, target, mirroring);
     }
 
-    protected override bool CanPaintMirroredCell(MapTile tile, int variant) =>
-        !MutationTarget.OnlyPaintOnClearGround || tile.IsClearGround();
+    protected override bool CanPaintMirroredCell(MapTile cell, int variant) => Helpers.CanPaintTerrain(cell, Tile.TileID, MutationTarget.OnlyPaintOnClearGround);
 
     private protected override IEnumerable<IMutation> CreateMirroredPaintMutations(IEnumerable<MirroredPaintTarget> targets, bool line)
     {

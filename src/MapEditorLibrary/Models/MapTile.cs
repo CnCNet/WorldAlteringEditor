@@ -12,6 +12,7 @@ namespace MapEditorLibrary.Models;
 public class MapTile : IsoMapPack5Tile
 {
     private const int SubCellCount = 5;
+    public const int ClearGroundTileIndex = 0;
 
     public MapTile() { }
 
@@ -459,7 +460,7 @@ public class MapTile : IsoMapPack5Tile
 
     public bool IsClearGround()
     {
-        return TileIndex == 0;
+        return TileIndex == ClearGroundTileIndex;
     }
 
     /// <summary>
