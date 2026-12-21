@@ -4,31 +4,93 @@ namespace MapEditorLibrary.Configuration;
 
 public class BrushSize
 {
-    public BrushSize(int width, int height)
+    public BrushSize(int width, int height) : this(width, height, false)
+    {
+    }
+
+    private BrushSize(int width, int height, bool isCircular)
     {
         Width = width;
         Height = height;
+        IsCircular = isCircular;
     }
+
+    private BrushSize circularBrush;
+    private Point2D[] offsets;
+    private Point2D[] offsetsWithSurroundings;
 
     public int Width { get; }
     public int Height { get; }
     public int Max => Math.Max(Width, Height);
+    public bool IsCircular { get; }
+    public int CellCount => IsCircular ? Offsets.Length : Width * Height;
 
-    public Point2D CenterWithinBrush(Point2D point) => new Point2D(point.X - (Width / 2), point.Y - (Height / 2));
+    private Point2D[] Offsets => offsets ??= CreateOffsets(0).ToArray();
+    private Point2D[] OffsetsWithSurroundings => offsetsWithSurroundings ??= CreateOffsets(1).ToArray();
 
     /// <summary>
-    /// Enumerates the cells covered by a brush anchored at the given coordinates.
+    /// Returns the same centered brush for each use of this preset. Mutations can
+    /// retain either shape independently of later changes to the editor settings.
+    /// </summary>
+    public BrushSize GetCircularBrush()
+    {
+        if (IsCircular)
+            return this;
+
+        return circularBrush ??= new BrushSize(Width, Height, true);
+    }
+
+    public Point2D CenterWithinBrush(Point2D point) =>
+        IsCircular ? point : new Point2D(point.X - (Width / 2), point.Y - (Height / 2));
+
+    private IEnumerable<Point2D> CreateOffsets(int padding)
+    {
+        // Even dimensions include the cells on both ends of a diameter.
+        int minX = IsCircular ? -Width / 2 : 0;
+        int minY = IsCircular ? -Height / 2 : 0;
+        int maxX = IsCircular ? Width / 2 : Width - 1;
+        int maxY = IsCircular ? Height / 2 : Height - 1;
+
+        // Multiply the ellipse equation by both squared radii to keep boundary cells exact.
+        double radiusX = Width * 0.5;
+        double radiusY = Height * 0.5;
+        double radiusProduct = radiusX * radiusY;
+
+        for (int y = minY - padding; y <= maxY + padding; y++)
+        {
+            for (int x = minX - padding; x <= maxX + padding; x++)
+            {
+                if (IsCircular)
+                {
+                    // Test the closest cell in the padding square against the ellipse.
+                    // This includes diagonal neighbors even at the ends of a narrow brush.
+                    double dx = Math.Max(0, Math.Abs(x) - padding) * radiusY;
+                    double dy = Math.Max(0, Math.Abs(y) - padding) * radiusX;
+
+                    if (dx * dx + dy * dy > radiusProduct * radiusProduct)
+                        continue;
+                }
+
+                yield return new Point2D(x, y);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Enumerates cells relative to the cursor for circles or the top corner for rectangles.
     /// Optional padding includes surrounding cells for connection updates and undo.
     /// </summary>
     public IEnumerable<Point2D> GetCells(Point2D origin, int padding = 0)
     {
-        for (int y = -padding; y < Height + padding; y++)
+        IEnumerable<Point2D> cells = padding switch
         {
-            for (int x = -padding; x < Width + padding; x++)
-            {
-                yield return origin + new Point2D(x, y);
-            }
-        }
+            0 => Offsets,
+            1 => OffsetsWithSurroundings,
+            _ => CreateOffsets(padding)
+        };
+
+        foreach (Point2D offset in cells)
+            yield return origin + offset;
     }
 
     /// <summary>
@@ -52,42 +114,25 @@ public class BrushSize
 
     public void DoForBrushSize(Action<Point2D> action)
     {
-        DoForArea(0, 0, Height, Width, action);
+        foreach (Point2D offset in Offsets)
+            action(offset);
     }
 
     public bool CheckForAnyCellInBrushArea(Func<Point2D, bool> checker)
     {
-        return CheckForAnyCellInArea(0, 0, Height, Width, checker);
+        foreach (Point2D offset in Offsets)
+        {
+            if (checker(offset))
+                return true;
+        }
+
+        return false;
     }
 
     public void DoForBrushSizeAndSurroundings(Action<Point2D> action)
     {
-        DoForArea(-1, -1, Height + 1, Width + 1, action);
-    }
-
-    private void DoForArea(int initY, int initX, int height, int width, Action<Point2D> action)
-    {
-        for (int y = initY; y < height; y++)
-        {
-            for (int x = initX; x < width; x++)
-            {
-                action(new Point2D(x, y));
-            }
-        }
-    }
-
-    private bool CheckForAnyCellInArea(int initY, int initX, int height, int width, Func<Point2D, bool> checker)
-    {
-        for (int y = initY; y < height; y++)
-        {
-            for (int x = initX; x < width; x++)
-            {
-                if (checker(new Point2D(x, y)))
-                    return true;
-            }
-        }
-
-        return false;
+        foreach (Point2D offset in OffsetsWithSurroundings)
+            action(offset);
     }
 
     public override string ToString()

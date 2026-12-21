@@ -68,6 +68,8 @@ public abstract class CursorAction
 
     public virtual bool OnlyUniqueCellEvents => true;
 
+    public virtual bool SupportsCircularBrush => false;
+
     public virtual bool UseOnBridge => false;
 
     public abstract string GetName();

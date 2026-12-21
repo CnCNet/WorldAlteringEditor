@@ -236,6 +236,48 @@ public abstract class Mutation : IMutation
         return (baseTileSet, altBaseTileSet);
     }
 
+    /// <summary>
+    /// Resolves transitions for a non-rectangular stroke and its neighbors before any
+    /// transitions are applied. The painted cells may include overlapping brush stamps.
+    /// </summary>
+    public static List<(Point2D Cell, int TileIndex)> GetAutoLATTransitions(Map map, int tileSetIndex, IEnumerable<Point2D> paintedCells, bool usePreview)
+    {
+        (var baseTileSet, var altBaseTileSet) = GetBaseTileSetsForTileSet(map.TheaterInstance, tileSetIndex);
+        var affected = new HashSet<Point2D>();
+
+        foreach (Point2D cell in paintedCells)
+        {
+            for (int y = -1; y <= 1; y++)
+            {
+                for (int x = -1; x <= 1; x++)
+                    affected.Add(cell + new Point2D(x, y));
+            }
+        }
+
+        var transitions = new List<(Point2D Cell, int TileIndex)>();
+        foreach (Point2D coords in affected)
+        {
+            int index = GetAutoLATTileIndexForCell(map, coords, baseTileSet, altBaseTileSet, usePreview);
+            if (index >= 0)
+                transitions.Add((coords, index));
+        }
+
+        return transitions;
+    }
+
+    protected void ApplyAutoLATForCells(int tileSetIndex, IEnumerable<Point2D> paintedCells, Action<Point2D> addCellToUndoData)
+    {
+        foreach (var transition in GetAutoLATTransitions(Map, tileSetIndex, paintedCells, false))
+        {
+            var cell = Map.GetTileOrFail(transition.Cell);
+            if (cell.TileIndex == transition.TileIndex && cell.SubTileIndex == 0)
+                continue;
+
+            addCellToUndoData(transition.Cell);
+            cell.ChangeTileIndex(transition.TileIndex, 0);
+        }
+    }
+
     protected void ApplyAutoLATForTilePlacement(ITileImage tile, BrushSize brushSize, Point2D targetCellCoords,
         Action<Point2D> addCellToUndoData)
     {

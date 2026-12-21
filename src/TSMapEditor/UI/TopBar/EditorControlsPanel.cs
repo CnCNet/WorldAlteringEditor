@@ -60,6 +60,7 @@ public class EditorControlsPanel : INItializableWindow
     private readonly FlattenGroundCursorAction flattenGroundCursorAction;
 
     private XNADropDown ddBrushSize;
+    private XNACheckBox chkCircularBrush;
     private XNACheckBox chkAutoLAT;
     private XNACheckBox chkOnlyPaintOnClearGround;
     private XNACheckBox chkDrawMapWideOverlay;
@@ -77,6 +78,10 @@ public class EditorControlsPanel : INItializableWindow
         }
         ddBrushSize.SelectedIndexChanged += DdBrushSize_SelectedIndexChanged;
         ddBrushSize.SelectedIndex = 0;
+
+        chkCircularBrush = FindChild<XNACheckBox>(nameof(chkCircularBrush));
+        chkCircularBrush.Checked = editorState.CircularBrush;
+        chkCircularBrush.CheckedChanged += (s, e) => editorState.CircularBrush = chkCircularBrush.Checked;
 
         chkAutoLAT = FindChild<XNACheckBox>(nameof(chkAutoLAT));
         chkAutoLAT.Checked = editorState.AutoLATEnabled;
@@ -149,6 +154,7 @@ public class EditorControlsPanel : INItializableWindow
         KeyboardCommands.Instance.ToggleOnlyPaintOnClear.Triggered += ToggleOnlyPaintOnClear_Triggered;
         KeyboardCommands.Instance.ToggleMapWideOverlay.Triggered += (s, e) => { if (editorState.MapWideOverlayExists) chkDrawMapWideOverlay.Checked = !chkDrawMapWideOverlay.Checked; };
 
+        editorState.CircularBrushChanged += (s, e) => chkCircularBrush.Checked = editorState.CircularBrush;
         editorState.AutoLATEnabledChanged += (s, e) => chkAutoLAT.Checked = editorState.AutoLATEnabled;
         editorState.OnlyPaintOnClearGroundChanged += (s, e) => chkOnlyPaintOnClearGround.Checked = editorState.OnlyPaintOnClearGround;
         editorState.DrawMapWideOverlayChanged += (s, e) => chkDrawMapWideOverlay.Checked = editorState.DrawMapWideOverlay;

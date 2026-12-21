@@ -554,7 +554,7 @@ public class DrawConnectedTilesCursorAction : CursorAction
     private bool IsSamePath(Point2D[] path, Point2D[] other)
     {
         if (!closed)
-            return path.SequenceEqual(other) || path.SequenceEqual(other.Reverse());
+            return path.SequenceEqual(other) || path.SequenceEqual(Enumerable.Reverse(other));
 
         // The same closed path can start at a different vertex or run in the opposite direction.
         for (int start = 0; start < other.Length; start++)

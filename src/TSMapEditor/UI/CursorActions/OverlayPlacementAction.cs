@@ -1,5 +1,4 @@
-﻿using MapEditorLibrary;
-using MapEditorLibrary.GameMath;
+﻿using MapEditorLibrary.GameMath;
 using MapEditorLibrary.Models;
 using MapEditorLibrary.Mutations;
 using MapEditorLibrary.Mutations.Classes;
@@ -40,19 +39,7 @@ public class OverlayPlacementAction : LineAndRegularPaintingAction
 
     public int? FrameIndex { get; set; }
 
-    struct OriginalOverlayInfo
-    {
-        public OverlayType OverlayType;
-        public int FrameIndex;
-
-        public OriginalOverlayInfo(OverlayType overlayType, int frameIndex)
-        {
-            OverlayType = overlayType;
-            FrameIndex = frameIndex;
-        }
-    }
-
-    private List<OriginalOverlayInfo> originalOverlay = new List<OriginalOverlayInfo>();
+    private readonly OverlayPlacement preview = new OverlayPlacement();
 
     public override void OnActionExit()
     {
@@ -68,49 +55,8 @@ public class OverlayPlacementAction : LineAndRegularPaintingAction
             return;
         }
 
-        originalOverlay.Clear();
-
-        int brushSize = CursorActionTarget.BrushSize.Width * CursorActionTarget.BrushSize.Height;
-
-        int tileIndex = 0;
-        CursorActionTarget.BrushSize.DoForBrushSize(offset =>
-        {
-            var tile = CursorActionTarget.Map.GetTile(cellCoords + offset);
-            if (tile == null)
-                return;
-
-            // Store original overlay info
-            if (tile.Overlay != null)
-                originalOverlay.Add(new OriginalOverlayInfo(tile.Overlay.OverlayType, tile.Overlay.FrameIndex));
-            else
-                originalOverlay.Add(new OriginalOverlayInfo(null, Constants.NO_OVERLAY));
-
-            // Apply new overlay info
-            if (tile.Overlay == null)
-            {
-                // Creating new object instances each frame is not very performance-friendly, we might want to revise this later...
-                tile.Overlay = new Overlay()
-                {
-                    Position = tile.CoordsToPoint(),
-                    OverlayType = OverlayType,
-                    FrameIndex = 0
-                };
-            }
-            else
-            {
-                tile.Overlay.OverlayType = OverlayType;
-                tile.Overlay.FrameIndex = 0;
-            }
-
-            if (FrameIndex == null)
-                tile.Overlay.FrameIndex = CursorActionTarget.Map.GetOverlayFrameIndex(tile.CoordsToPoint());
-            else
-                tile.Overlay.FrameIndex = FrameIndex.Value;
-
-            tileIndex++;
-        });
-
-        CursorActionTarget.AddRefreshPoint(cellCoords, Math.Max(CursorActionTarget.BrushSize.Height, CursorActionTarget.BrushSize.Width));
+        preview.Paint(Map, CursorActionTarget.BrushSize, cellCoords, OverlayType, FrameIndex);
+        CursorActionTarget.AddRefreshPoint(cellCoords, CursorActionTarget.BrushSize.Max + 1);
     }
 
     public override void PostMapDraw(Point2D cellCoords)
@@ -121,32 +67,8 @@ public class OverlayPlacementAction : LineAndRegularPaintingAction
             return;
         }
 
-        int index = 0;
-
-        CursorActionTarget.BrushSize.DoForBrushSize(offset =>
-        {
-            var tile = CursorActionTarget.Map.GetTile(cellCoords + offset);
-            if (tile == null)
-                return;
-
-            var originalOverlayData = originalOverlay[index];
-
-            if (originalOverlayData.OverlayType == null)
-            {
-                tile.Overlay = null;
-            }
-            else
-            {
-                tile.Overlay.OverlayType = originalOverlayData.OverlayType;
-                tile.Overlay.FrameIndex = originalOverlayData.FrameIndex;
-            }
-
-            index++;
-        });
-
-        originalOverlay.Clear();
-
-        CursorActionTarget.AddRefreshPoint(cellCoords, Math.Max(CursorActionTarget.BrushSize.Height, CursorActionTarget.BrushSize.Width) + 1);
+        preview.Undo(Map);
+        CursorActionTarget.AddRefreshPoint(cellCoords, CursorActionTarget.BrushSize.Max + 1);
     }
 
     protected override bool CanDrawLinePreview() => OverlayType != null;

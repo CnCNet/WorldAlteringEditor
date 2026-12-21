@@ -1,5 +1,4 @@
 using MapEditorLibrary.CCEngine.TileData;
-using MapEditorLibrary.Configuration;
 using MapEditorLibrary.GameMath;
 
 namespace MapEditorLibrary.Mutations.Classes;
@@ -46,37 +45,9 @@ public class PlaceMirroredTerrainMutation : Mutation
         }
 
         if (autoLAT)
-            UpdateTransitions();
+            ApplyAutoLATForCells(tile.TileSetId, cells, RecordOriginal);
 
         MutationTarget.InvalidateMap();
-    }
-
-    private void UpdateTransitions()
-    {
-        (var baseTileSet, var altBaseTileSet) = GetBaseTileSetsForTileSet(Map.TheaterInstance, tile.TileSetId);
-        var affected = new HashSet<Point2D>();
-        var brush = new BrushSize(1, 1);
-
-        foreach (Point2D coords in cells)
-        {
-            foreach (Point2D neighbor in brush.GetCells(coords, 1))
-                affected.Add(neighbor);
-        }
-
-        // Resolve transitions from the complete stroke before replacing any of its cells.
-        var transitions = new List<(Point2D Cell, int TileIndex)>();
-        foreach (Point2D coords in affected)
-        {
-            int index = GetAutoLATTileIndexForCell(Map, coords, baseTileSet, altBaseTileSet, false);
-            if (index >= 0)
-                transitions.Add((coords, index));
-        }
-
-        foreach (var transition in transitions)
-        {
-            RecordOriginal(transition.Cell);
-            Map.GetTileOrFail(transition.Cell).ChangeTileIndex(transition.TileIndex, 0);
-        }
     }
 
     private void RecordOriginal(Point2D coords)

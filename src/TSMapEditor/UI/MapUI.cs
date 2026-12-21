@@ -91,7 +91,7 @@ public class MapUI : XNAControl, ICursorActionTarget, IMutationTarget, IMapScree
 
     public IMutationTarget MutationTarget => this;
     public House ObjectOwner => EditorState.ObjectOwner;
-    public BrushSize BrushSize { get => EditorState.BrushSize; set => EditorState.BrushSize = value; }
+    public BrushSize BrushSize { get => EditorState.ActiveBrushSize; set => EditorState.BrushSize = value; }
     public bool Is2DMode => EditorState.Is2DMode;
     public DeletionMode DeletionMode => EditorState.DeletionMode;
     public LightingPreviewMode LightingPreviewState => EditorState.IsLighting ? EditorState.LightingPreviewState : LightingPreviewMode.NoLighting;

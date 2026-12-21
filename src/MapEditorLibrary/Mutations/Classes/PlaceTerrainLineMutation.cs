@@ -100,13 +100,13 @@ public class PlaceTerrainLineMutation : Mutation
         undoDataCellCoords.Clear();
         placedTerrainCellCoords.Clear();
 
-        var brushOrigins = new List<Point2D>();
+        var brushOrigins = autoLATEnabled && !brushSize.IsCircular ? new List<Point2D>() : null;
         int processedLength = 0;
         while (processedLength <= length)
         {
             Point2D coords = sourceTile.CoordsToPoint() + Helpers.VisualDirectionToPoint(direction).ScaleBy(processedLength);
 
-            brushOrigins.Add(coords);
+            brushOrigins?.Add(coords);
             brushSize.DoForBrushSize(offset =>
             {
                 PlaceTile(coords + new Point2D(offset.X * tile.Width, offset.Y * tile.Height));
@@ -137,7 +137,11 @@ public class PlaceTerrainLineMutation : Mutation
 
         // Apply transitions after placing the entire stroke so overlapping brush
         // stamps cannot turn a transition tile into a later placement's input.
-        if (autoLATEnabled)
+        if (autoLATEnabled && brushSize.IsCircular)
+        {
+            ApplyAutoLATForCells(tile.TileSetId, placedTerrainCellCoords, AddCellToUndoData);
+        }
+        else if (brushOrigins != null)
         {
             foreach (Point2D coords in brushOrigins)
             {

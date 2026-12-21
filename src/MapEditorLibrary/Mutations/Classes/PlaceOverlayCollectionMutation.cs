@@ -1,7 +1,5 @@
-using MapEditorLibrary.CCEngine.TileData;
 using MapEditorLibrary.Configuration;
 using MapEditorLibrary.GameMath;
-using MapEditorLibrary.Models;
 
 namespace MapEditorLibrary.Mutations.Classes;
 
@@ -28,7 +26,7 @@ public class PlaceOverlayCollectionMutation : Mutation, ICheckableMutation
     private readonly BrushSize brush;
     private readonly Point2D cellCoords;
 
-    private OriginalOverlayInfo[] undoData;
+    private readonly OverlayPlacement placement = new OverlayPlacement();
 
     public bool ShouldPerform() => true;
 
@@ -41,93 +39,14 @@ public class PlaceOverlayCollectionMutation : Mutation, ICheckableMutation
 
     public override void Perform()
     {
-        var originalOverlayInfos = new List<OriginalOverlayInfo>();
-
-        brush.DoForBrushSize(offset =>
-        {
-            var tile = MutationTarget.Map.GetTile(cellCoords + offset);
-            if (tile == null)
-                return;
-
-            var collectionEntry = overlayCollection.Entries[MutationTarget.Randomizer.GetRandomNumber(0, overlayCollection.Entries.Length - 1)];
-            
-            if (collectionEntry.OverlayType.Tiberium)
-            {
-                // Don't allow placing tiberium on impassable tiles, it's a common mapping error
-                // that leads to harvesters getting stuck
-
-                ITileImage tileGraphics = MutationTarget.Map.TheaterInstance.GetTile(tile.TileIndex);
-                ISubTileImage subCellImage = tileGraphics.GetSubTile(tile.SubTileIndex);
-                if (Helpers.IsLandTypeImpassable(subCellImage.TmpImage.TerrainType, true))
-                    return;
-            }
-
-            originalOverlayInfos.Add(new OriginalOverlayInfo()
-            {
-                CellCoords = tile.CoordsToPoint(),
-                OverlayTypeIndex = tile.Overlay == null ? -1 : tile.Overlay.OverlayType.Index,
-                FrameIndex = tile.Overlay == null ? -1 : tile.Overlay.FrameIndex,
-            });
-
-            tile.Overlay = new Overlay()
-            {
-                 Position = tile.CoordsToPoint(),
-                 OverlayType = collectionEntry.OverlayType,
-                 FrameIndex = collectionEntry.Frame
-            };
-        });
-
-        for (int y = -brush.Height - 1; y <= brush.Height + 1; y++)
-        {
-            for (int x = -brush.Width - 1; x <= brush.Width + 1; x++)
-            {
-                SetOverlayFrameIndexForTile(cellCoords + new Point2D(x, y));
-            }
-        }
-
-        undoData = originalOverlayInfos.ToArray();
-        MutationTarget.AddRefreshPoint(cellCoords, Math.Max(brush.Width, brush.Height) + 1);
-    }
-
-    private void SetOverlayFrameIndexForTile(Point2D cellCoords)
-    {
-        var tile = MutationTarget.Map.GetTile(cellCoords);
-        if (tile == null)
-            return;
-
-        if (tile.Overlay == null)
-            return;
-
-        tile.Overlay.FrameIndex = MutationTarget.Map.GetOverlayFrameIndex(cellCoords);
+        var entries = overlayCollection.Entries;
+        placement.PaintCollection(Map, brush, cellCoords, () => entries[MutationTarget.Randomizer.GetRandomNumber(0, entries.Length - 1)]);
+        MutationTarget.AddRefreshPoint(cellCoords, brush.Max + 1);
     }
 
     public override void Undo()
     {
-        foreach (OriginalOverlayInfo info in undoData)
-        {
-            var tile = MutationTarget.Map.GetTile(info.CellCoords);
-            if (info.OverlayTypeIndex == -1)
-            {
-                tile.Overlay = null;
-                continue;
-            }
-
-            tile.Overlay = new Overlay()
-            {
-                OverlayType = MutationTarget.Map.Rules.OverlayTypes[info.OverlayTypeIndex],
-                Position = info.CellCoords,
-                FrameIndex = info.FrameIndex
-            };
-        }
-
-        for (int y = -brush.Height - 1; y <= brush.Height + 1; y++)
-        {
-            for (int x = -brush.Width - 1; x <= brush.Width + 1; x++)
-            {
-                SetOverlayFrameIndexForTile(cellCoords + new Point2D(x, y));
-            }
-        }
-
-        MutationTarget.AddRefreshPoint(cellCoords, Math.Max(brush.Width, brush.Height) + 1);
+        placement.Undo(Map);
+        MutationTarget.AddRefreshPoint(cellCoords, brush.Max + 1);
     }
 }

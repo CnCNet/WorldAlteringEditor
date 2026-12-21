@@ -24,6 +24,8 @@ public abstract class LineAndRegularPaintingAction : CursorAction
 
     public override bool OnlyUniqueCellEvents => false;
 
+    public override bool SupportsCircularBrush => true;
+
     public override IEnumerable<string> GetHintLines()
     {
         string key = KeyboardCommands.Instance.PlaceTerrainLine.GetKeyDisplayString();

@@ -60,7 +60,7 @@ public class PlaceTerrainTileMutation : Mutation, ICheckableMutation
 
     public override void Perform()
     {
-        undoData = new List<OriginalCellTerrainData>(Tile.SubTileCount * BrushSize.Width * BrushSize.Height);
+        undoData = new List<OriginalCellTerrainData>(Tile.SubTileCount * BrushSize.CellCount);
         undoDataCellCoords = new HashSet<Point2D>();
 
         MapTile originCell = MutationTarget.Map.GetTile(TargetCellCoords);
@@ -118,7 +118,11 @@ public class PlaceTerrainTileMutation : Mutation, ICheckableMutation
         // Apply autoLAT if necessary
         if (AutoLATEnabled)
         {
-            ApplyAutoLATForTilePlacement(Tile, BrushSize, TargetCellCoords, AddCellToUndoData);
+            // At this point the undo set contains exactly the cells that accepted the tile.
+            if (BrushSize.IsCircular)
+                ApplyAutoLATForCells(Tile.TileSetId, undoDataCellCoords, AddCellToUndoData);
+            else
+                ApplyAutoLATForTilePlacement(Tile, BrushSize, TargetCellCoords, AddCellToUndoData);
         }
 
         MutationTarget.AddRefreshPoint(TargetCellCoords, Math.Max(Tile.Width, Tile.Height) * Math.Max(BrushSize.Width, BrushSize.Height));

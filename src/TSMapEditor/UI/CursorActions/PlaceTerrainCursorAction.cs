@@ -22,6 +22,8 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
 
     public override bool HandlesKeyboardInput => true;
 
+    public override bool SupportsCircularBrush => Tile is { Width: 1, Height: 1 };
+
     public override IEnumerable<string> GetHintLines()
     {
         if (Tile == null)
@@ -94,6 +96,9 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
 
     private Point2D GetAdjustedCellCoords(Point2D cellCoords)
     {
+        if (CursorActionTarget.BrushSize.IsCircular && !IsFilling)
+            return cellCoords;
+
         if (KeyboardCommands.Instance.PlaceTerrainBelow.AreKeysOrModifiersDown(CursorActionTarget.WindowManager.Keyboard))
             return cellCoords;
 
@@ -217,7 +222,14 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
             }
         });
 
-        if (CursorActionTarget.AutoLATEnabled)
+        if (CursorActionTarget.AutoLATEnabled && brush.IsCircular)
+        {
+            var paintedCells = previewTiles.Select(cell => cell.CoordsToPoint());
+
+            foreach (var transition in Mutation.GetAutoLATTransitions(Map, Tile.TileSetId, paintedCells, true))
+                ApplyTransitionPreview(Map.GetTileOrFail(transition.Cell), transition.TileIndex);
+        }
+        else if (CursorActionTarget.AutoLATEnabled)
         {
             // Get potential base tilesets of the placed LAT (if we're placing LAT)
             // This allows placing certain LATs on top of other LATs (example: snowy dirt on snow, when snow is also placed on grass)
@@ -241,16 +253,20 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
                     int autoLatTileIndex = Mutation.GetAutoLATTileIndexForCell(Map, cell.CoordsToPoint(), baseTileSet, altBaseTileSet, true);
 
                     if (autoLatTileIndex > -1)
-                    {
-                        var previewTileImage = CursorActionTarget.TheaterGraphics.GetTileGraphics(autoLatTileIndex, 0);
-                        cell.ApplyPreview(previewTileImage, 0, cell.PreviewLevel > -1 ? cell.PreviewLevel : cell.Level, Map.Lighting, CursorActionTarget.LightingPreviewState, MutationTarget.LightDisabledLightSources);
-                        previewTiles.Add(cell);
-                    }
+                        ApplyTransitionPreview(cell, autoLatTileIndex);
                 }
             }
         }
 
         CursorActionTarget.AddRefreshPoint(adjustedCellCoords, Math.Max(Tile.Width, Tile.Height) * Math.Max(brush.Width, brush.Height) + 1);
+    }
+
+    private void ApplyTransitionPreview(MapTile cell, int tileIndex)
+    {
+        var previewTileImage = CursorActionTarget.TheaterGraphics.GetTileGraphics(tileIndex, 0);
+        cell.ApplyPreview(previewTileImage, 0, cell.GetLevelOrPreviewLevel(), Map.Lighting, CursorActionTarget.LightingPreviewState,
+            MutationTarget.LightDisabledLightSources);
+        previewTiles.Add(cell);
     }
 
     protected override bool CanDrawLinePreview() => Tile != null;

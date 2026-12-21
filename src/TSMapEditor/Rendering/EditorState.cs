@@ -23,6 +23,7 @@ public class EditorState
     public event EventHandler HighlightImpassableCellsChanged;
     public event EventHandler HighlightIceGrowthChanged;
     public event EventHandler BrushSizeChanged;
+    public event EventHandler CircularBrushChanged;
     public event EventHandler MarbleMadnessChanged;
     public event EventHandler Is2DModeChanged;
     public event EventHandler RenderedObjectsChanged;
@@ -87,6 +88,38 @@ public class EditorState
             {
                 _brushSize = value;
                 BrushSizeChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns the active brush supported by the current cursor action.
+    /// If a circular brush is selected but the cursor action does not support
+    /// circular brushes, returns the rectangular version of the same brush.
+    /// </summary>
+    public BrushSize ActiveBrushSize
+    {
+        get
+        {
+            if (CircularBrush)
+            {
+                if (CursorAction == null || CursorAction.SupportsCircularBrush)
+                    return BrushSize.GetCircularBrush();
+            }
+
+            return BrushSize;
+        }
+    }
+
+    public bool CircularBrush
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                CircularBrushChanged?.Invoke(this, EventArgs.Empty);
             }
         }
     }
