@@ -26,6 +26,21 @@ public class LATGround
     public List<int> ConnectToTileSetIndices = new List<int>();
 }
 
+/// <summary>
+/// A ground type and the ramp tiles that slope it.
+/// </summary>
+public class GroundRampSet
+{
+    public GroundRampSet(TileSet groundTileSet, TileSet rampTileSet)
+    {
+        GroundTileSet = groundTileSet;
+        RampTileSet = rampTileSet;
+    }
+
+    public TileSet GroundTileSet { get; }
+    public TileSet RampTileSet { get; }
+}
+
 public class TheaterIceTileSets
 {
     public TheaterIceTileSets(Theater theater, IniFile theaterIni)
@@ -72,11 +87,19 @@ public class Theater : INIDefineable
     public List<string> PaveConnectToTileSets { get; set; }
     public List<string> GreenConnectToTileSets { get; set; }
 
+    private readonly List<(string GroundTileSetIndex, string RampTileSetIndex)> morphableGroundValues = new();
+
     public TheaterIceTileSets IceTileSetInfo { get; private set; }
 
     public List<TileSet> TileSets = new List<TileSet>();
     public List<LATGround> LATGrounds = new List<LATGround>();
     public TileSet RampTileSet { get; set; }
+
+    /// <summary>
+    /// The ground types that have ramps. The first one is always clear ground.
+    /// </summary>
+    public List<GroundRampSet> GroundRampSets = new List<GroundRampSet>();
+
     public TileSet BridgeTileSet { get; set; }
     public TileSet TrainBridgeTileSet { get; set; }
     public TileSet WoodBridgeTileSet { get; set; }
@@ -96,6 +119,14 @@ public class Theater : INIDefineable
                 break;
 
             TerrainBrushConfigs.Add(iniSection.GetStringValue(key, string.Empty));
+        }
+
+        // Ground types that have their own ramps, in addition to clear ground
+        morphableGroundValues.Clear();
+        for (int i = 1; iniSection.KeyExists($"MorphableGround{i}Tile"); i++)
+        {
+            morphableGroundValues.Add((iniSection.GetStringValue($"MorphableGround{i}Tile", string.Empty),
+                iniSection.GetStringValue($"MorphableGround{i}Ramps", string.Empty)));
         }
     }
 
@@ -152,7 +183,50 @@ public class Theater : INIDefineable
         BridgeTileSet = GetTileSetFromKey(theaterIni, "BridgeSet", false);
         TrainBridgeTileSet = GetTileSetFromKey(theaterIni, "TrainBridgeSet", true); // Unfortunately, YR terrain expansion was dumb and removed this key
         WoodBridgeTileSet = GetTileSetFromKey(theaterIni, "WoodBridgeSet", true); // Wood bridges are optional as they do not exist in TS
+
+        InitGroundRampSets();
     }
+
+    private void InitGroundRampSets()
+    {
+        GroundRampSets.Clear();
+        GroundRampSets.Add(new GroundRampSet(TileSets[0], RampTileSet));
+
+        for (int i = 0; i < morphableGroundValues.Count; i++)
+        {
+            int number = i + 1;
+            TileSet groundTileSet = GetMorphableGroundTileSet($"MorphableGround{number}Tile", morphableGroundValues[i].GroundTileSetIndex);
+            TileSet rampTileSet = GetMorphableGroundTileSet($"MorphableGround{number}Ramps", morphableGroundValues[i].RampTileSetIndex);
+
+            if (rampTileSet.TilesInSet < RampTileSet.TilesInSet)
+                throw new INIConfigException($"Tile set {rampTileSet.Index} of MorphableGround{number}Ramps= for theater {UIName} has fewer tiles than the RampBase tile set.");
+
+            // The original theater INIs don't mark all of these as morphable
+            groundTileSet.Morphable = true;
+            rampTileSet.Morphable = true;
+
+            GroundRampSets.Add(new GroundRampSet(groundTileSet, rampTileSet));
+        }
+    }
+
+    private TileSet GetMorphableGroundTileSet(string key, string tileSetIndex)
+    {
+        int index = Conversions.IntFromString(tileSetIndex, -1);
+        if (index < 0 || index >= TileSets.Count)
+            throw new INIConfigException($"Invalid tile set index \"{tileSetIndex}\" in {key}= for theater {UIName}.");
+
+        return TileSets[index];
+    }
+
+    /// <summary>
+    /// Returns the ground ramp set that a tile set belongs to, or the one of clear ground if it belongs to none.
+    /// </summary>
+    public GroundRampSet GetGroundRampSet(int tileSetIndex)
+    {
+        return GroundRampSets.Find(grs => grs.GroundTileSet.Index == tileSetIndex || grs.RampTileSet.Index == tileSetIndex) ?? GroundRampSets[0];
+    }
+
+    public bool IsRampTile(int tileIndex) => GroundRampSets.Exists(grs => grs.RampTileSet.ContainsTile(tileIndex));
 
     private TileSet GetTileSetFromKey(IniFile theaterIni, string key, bool optional)
     {
