@@ -139,33 +139,71 @@ public class VirtualFile : Stream
         return unchecked((sbyte)ReadUInt8());
     }
 
+    /// <summary>
+    /// Allows reading values from the buffer without allocating an array for each of them.
+    /// </summary>
+    private bool TryTakeFromBuffer(int count, out int start)
+    {
+        if (isBuffered && Pos + count <= Size)
+        {
+            if (!isBufferInitialized)
+                InitBuffer();
+
+            start = (int)Pos;
+            Pos += count;
+
+            return true;
+        }
+
+        start = 0;
+        return false;
+    }
+
     public byte ReadUInt8()
     {
+        if (TryTakeFromBuffer(sizeof(byte), out int start))
+            return buff[start];
+
         return Read(1)[0];
     }
 
     public int ReadInt32()
     {
+        if (TryTakeFromBuffer(sizeof(Int32), out int start))
+            return BitConverter.ToInt32(buff, start);
+
         return BitConverter.ToInt32(Read(sizeof(Int32)), 0);
     }
 
     public uint ReadUInt32()
     {
+        if (TryTakeFromBuffer(sizeof(UInt32), out int start))
+            return BitConverter.ToUInt32(buff, start);
+
         return BitConverter.ToUInt32(Read(sizeof(UInt32)), 0);
     }
 
     public short ReadInt16()
     {
+        if (TryTakeFromBuffer(sizeof(Int16), out int start))
+            return BitConverter.ToInt16(buff, start);
+
         return BitConverter.ToInt16(Read(sizeof(Int16)), 0);
     }
 
     public ushort ReadUInt16()
     {
+        if (TryTakeFromBuffer(sizeof(UInt16), out int start))
+            return BitConverter.ToUInt16(buff, start);
+
         return BitConverter.ToUInt16(Read(sizeof(UInt16)), 0);
     }
 
     public float ReadFloat()
     {
+        if (TryTakeFromBuffer(sizeof(Single), out int start))
+            return BitConverter.ToSingle(buff, start);
+
         return BitConverter.ToSingle(Read(sizeof(Single)), 0);
     }
 
@@ -178,6 +216,9 @@ public class VirtualFile : Stream
 
     public double ReadDouble()
     {
+        if (TryTakeFromBuffer(sizeof(Double), out int start))
+            return BitConverter.ToDouble(buff, start);
+
         return BitConverter.ToDouble(Read(sizeof(Double)), 0);
     }
 

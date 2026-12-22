@@ -50,6 +50,9 @@ public class MapSetup
             GameDirectory = gameDirectory,
             LogFileLoading = UserSettings.Instance.LogFileLoading
         };
+
+        // Ended once the theater has been loaded
+        FileManager.BeginMapLoading();
         FileManager.ReadConfig();
 
         var gameConfigIniFiles = new GameConfigINIFiles(gameDirectory, FileManager);
@@ -87,6 +90,8 @@ public class MapSetup
             catch (IniParseException ex)
             {
                 tutorialLines.ShutdownFSW();
+                FileManager.EndMapLoading();
+
                 return string.Format(Translate("MapSetup.InitializeMap.IniParseException", 
                     "The selected file does not appear to be a proper map file (INI file). Maybe it's corrupted?" +
                     Environment.NewLine + Environment.NewLine +
@@ -95,6 +100,8 @@ public class MapSetup
             catch (MapLoadException ex)
             {
                 tutorialLines.ShutdownFSW();
+                FileManager.EndMapLoading();
+
                 return string.Format(Translate("MapSetup.InitializeMap.MapLoadException",
                     "Failed to load the selected map file." +
                     Environment.NewLine + Environment.NewLine +
@@ -155,6 +162,8 @@ public class MapSetup
         mapLoadErrors.Clear();
         mapLoadErrors.AddRange(MapLoader.MapLoadErrors);
 
+        FileManager.EndMapLoading();
+
         EditorGraphics editorGraphics = new EditorGraphics();
 
         LoadedMap.EditorConfig.PostTheaterInit(LoadedMap.Rules);
@@ -203,6 +212,8 @@ public class MapSetup
         MapLoader.PostCheckMap(LoadedMap, theaterTileData);
         mapLoadErrors.Clear();
         mapLoadErrors.AddRange(MapLoader.MapLoadErrors);
+
+        FileManager.EndMapLoading();
 
         LoadedMap.EditorConfig.PostTheaterInit(LoadedMap.Rules);
     }
