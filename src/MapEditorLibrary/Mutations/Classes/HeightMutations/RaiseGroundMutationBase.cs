@@ -40,7 +40,7 @@ public abstract class RaiseGroundMutationBase : AlterElevationMutationBase
         // so a 1-wide brush only raises ramps.
         if (BrushSize.Width == 1 || BrushSize.Height == 1)
         {
-            if (!RampTileSet.ContainsTile(targetCell.TileIndex))
+            if (!IsCellRamp(targetCell))
                 return;
         }
 

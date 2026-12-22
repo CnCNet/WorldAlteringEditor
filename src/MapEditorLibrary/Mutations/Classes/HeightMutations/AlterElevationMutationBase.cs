@@ -1,4 +1,3 @@
-using MapEditorLibrary.CCEngine;
 using MapEditorLibrary.Configuration;
 using MapEditorLibrary.GameMath;
 using MapEditorLibrary.Models;
@@ -11,13 +10,11 @@ public abstract class AlterElevationMutationBase : Mutation
     {
         OriginCell = originCell;
         BrushSize = brushSize ?? throw new ArgumentNullException(nameof(brushSize));
-        RampTileSet = Map.TheaterInstance.Theater.RampTileSet;
         AutoLATEnabled = mutationTarget.AutoLATEnabled;
     }
 
     protected readonly Point2D OriginCell;
     protected readonly BrushSize BrushSize;
-    protected readonly TileSet RampTileSet;
     protected readonly bool AutoLATEnabled;
 
     protected List<AlterGroundElevationUndoData> undoData = new List<AlterGroundElevationUndoData>();
@@ -26,6 +23,8 @@ public abstract class AlterElevationMutationBase : Mutation
                                                                          new Point2D(-1, -1), new Point2D(-1, 1), new Point2D(1, -1), new Point2D(1, 1) };
 
     protected bool IsCellMorphable(MapTile cell) => Map.IsCellMorphable(cell);
+
+    protected bool IsCellRamp(MapTile cell) => Map.TheaterInstance.Theater.IsRampTile(cell.TileIndex);
 
     protected void Clear()
     {
