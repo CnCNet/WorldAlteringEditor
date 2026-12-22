@@ -177,7 +177,7 @@ public enum ScriptSortMode
 /// <summary>
 /// A window that allows the user to edit map scripts.
 /// </summary>
-public class ScriptsWindow : INItializableWindow
+public class ScriptsWindow : INItializableWindow, IOpenable
 {
     public ScriptsWindow(WindowManager windowManager, Map map, EditorState editorState,
         INotificationManager notificationManager, ICursorActionTarget cursorActionTarget, ReferenceListWindow referenceListWindow) : base(windowManager)

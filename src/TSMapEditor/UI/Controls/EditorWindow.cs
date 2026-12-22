@@ -40,6 +40,8 @@ public class EditorWindow : XNAWindow
     /// </summary>
     public bool EnableDropShadow { get; set; } = true;
 
+    public bool IsClosing => AlphaRate < 0f;
+
     public override void Initialize()
     {
         Color baseColor = UISettings.ActiveSettings.PanelBackgroundColor;

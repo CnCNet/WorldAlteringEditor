@@ -25,7 +25,7 @@ public enum TriggerSortMode
     ColorThenName,
 }
 
-public class TriggersWindow : INItializableWindow
+public class TriggersWindow : INItializableWindow, IOpenable
 {
     private const string DifficultyHardGlobalName = "Difficulty Hard";
     private const string DifficultyMediumGlobalName = "Difficulty Medium";

@@ -15,7 +15,7 @@ namespace TSMapEditor.UI.Windows;
 /// <summary>
 /// A window that allows the user to configure houses of the map.
 /// </summary>
-public class HousesWindow : INItializableWindow
+public class HousesWindow : INItializableWindow, IOpenable
 {
     public HousesWindow(WindowManager windowManager, Map map) : base(windowManager)
     {

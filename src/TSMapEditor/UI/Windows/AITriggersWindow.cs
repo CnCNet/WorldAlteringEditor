@@ -19,7 +19,7 @@ public enum AITriggerSortMode
     ColorThenName,
 }
 
-public class AITriggersWindow : INItializableWindow
+public class AITriggersWindow : INItializableWindow, IOpenable
 {
     public AITriggersWindow(WindowManager windowManager, Map map, Action<object> navigateToReference) : base(windowManager)
     {

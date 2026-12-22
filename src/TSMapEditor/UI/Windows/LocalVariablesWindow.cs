@@ -11,7 +11,7 @@ using TSMapEditor.UI.Controls;
 
 namespace TSMapEditor.UI.Windows;
 
-public class LocalVariablesWindow : INItializableWindow
+public class LocalVariablesWindow : INItializableWindow, IOpenable
 {
     public LocalVariablesWindow(WindowManager windowManager, Map map, ReferenceListWindow referenceListWindow) : base(windowManager)
     {

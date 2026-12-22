@@ -11,7 +11,7 @@ using TSMapEditor.UI.TriggerGraph;
 
 namespace TSMapEditor.UI.Windows;
 
-public sealed class TriggerGraphWindow : INItializableWindow
+public sealed class TriggerGraphWindow : INItializableWindow, IOpenable
 {
     public TriggerGraphWindow(WindowManager windowManager, Map map, ReferenceListWindow referenceListWindow, Action<object> navigateToReference)
         : base(windowManager)

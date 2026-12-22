@@ -9,7 +9,7 @@ using TSMapEditor.UI.Controls;
 
 namespace TSMapEditor.UI.Windows;
 
-public class TagsWindow : INItializableWindow
+public class TagsWindow : INItializableWindow, IOpenable
 {
     public TagsWindow(WindowManager windowManager, Map map) : base(windowManager)
     {

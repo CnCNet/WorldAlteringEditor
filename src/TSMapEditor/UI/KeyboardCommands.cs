@@ -163,15 +163,15 @@ public class KeyboardCommands
     public KeyboardCommand CheckDistance { get; } = new KeyboardCommand("CheckDistance", Translate("KeyboardCommands.CheckDistance", "Check Distance"), new KeyboardCommandInput(Keys.B, KeyboardModifiers.None));
     public KeyboardCommand CheckDistancePathfinding { get; } = new KeyboardCommand("CheckDistancePathfinding", Translate("KeyboardCommands.CheckDistancePathfinding", "Check Distance (Pathfinding)"), new KeyboardCommandInput(Keys.B, KeyboardModifiers.Shift));
 
-    public KeyboardCommand OpenHouses { get; } = CreateUnboundCommand(nameof(OpenHouses), Translate("KeyboardCommands.OpenHouses", "Open Houses"));
-    public KeyboardCommand OpenTriggers { get; } = CreateUnboundCommand(nameof(OpenTriggers), Translate("KeyboardCommands.OpenTriggers", "Open Triggers"));
-    public KeyboardCommand OpenTriggerGraph { get; } = CreateUnboundCommand(nameof(OpenTriggerGraph), Translate("KeyboardCommands.OpenTriggerGraph", "Open Trigger Graph"));
-    public KeyboardCommand OpenTags { get; } = CreateUnboundCommand(nameof(OpenTags), Translate("KeyboardCommands.OpenTags", "Open Tags"));
-    public KeyboardCommand OpenTaskForces { get; } = CreateUnboundCommand(nameof(OpenTaskForces), Translate("KeyboardCommands.OpenTaskForces", "Open TaskForces"));
-    public KeyboardCommand OpenScripts { get; } = CreateUnboundCommand(nameof(OpenScripts), Translate("KeyboardCommands.OpenScripts", "Open Scripts"));
-    public KeyboardCommand OpenTeamTypes { get; } = CreateUnboundCommand(nameof(OpenTeamTypes), Translate("KeyboardCommands.OpenTeamTypes", "Open TeamTypes"));
-    public KeyboardCommand OpenLocalVariables { get; } = CreateUnboundCommand(nameof(OpenLocalVariables), Translate("KeyboardCommands.OpenLocalVariables", "Open Local Variables"));
-    public KeyboardCommand OpenAITriggers { get; } = CreateUnboundCommand(nameof(OpenAITriggers), Translate("KeyboardCommands.OpenAITriggers", "Open AITriggers"));
+    public KeyboardCommand OpenHouses { get; } = CreateUnboundCommand(nameof(OpenHouses), Translate("KeyboardCommands.ToggleHouses", "Toggle Houses"));
+    public KeyboardCommand OpenTriggers { get; } = CreateUnboundCommand(nameof(OpenTriggers), Translate("KeyboardCommands.ToggleTriggers", "Toggle Triggers"));
+    public KeyboardCommand OpenTriggerGraph { get; } = CreateUnboundCommand(nameof(OpenTriggerGraph), Translate("KeyboardCommands.ToggleTriggerGraph", "Toggle Trigger Graph"));
+    public KeyboardCommand OpenTags { get; } = CreateUnboundCommand(nameof(OpenTags), Translate("KeyboardCommands.ToggleTags", "Toggle Tags"));
+    public KeyboardCommand OpenTaskForces { get; } = CreateUnboundCommand(nameof(OpenTaskForces), Translate("KeyboardCommands.ToggleTaskForces", "Toggle TaskForces"));
+    public KeyboardCommand OpenScripts { get; } = CreateUnboundCommand(nameof(OpenScripts), Translate("KeyboardCommands.ToggleScripts", "Toggle Scripts"));
+    public KeyboardCommand OpenTeamTypes { get; } = CreateUnboundCommand(nameof(OpenTeamTypes), Translate("KeyboardCommands.ToggleTeamTypes", "Toggle TeamTypes"));
+    public KeyboardCommand OpenLocalVariables { get; } = CreateUnboundCommand(nameof(OpenLocalVariables), Translate("KeyboardCommands.ToggleLocalVariables", "Toggle Local Variables"));
+    public KeyboardCommand OpenAITriggers { get; } = CreateUnboundCommand(nameof(OpenAITriggers), Translate("KeyboardCommands.ToggleAITriggers", "Toggle AITriggers"));
 
     public KeyboardCommand BuildingMenu { get; } = new KeyboardCommand("BuildingMenu", Translate("KeyboardCommands.BuildingMenu", "Building Menu"), new KeyboardCommandInput(Keys.D1, KeyboardModifiers.None));
     public KeyboardCommand InfantryMenu { get; } = new KeyboardCommand("InfantryMenu", Translate("KeyboardCommands.InfantryMenu", "Infantry Menu"), new KeyboardCommandInput(Keys.D2, KeyboardModifiers.None));

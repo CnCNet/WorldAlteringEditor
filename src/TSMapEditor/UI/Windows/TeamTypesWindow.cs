@@ -39,7 +39,7 @@ public class ScriptEventArgs : EventArgs
     public Script Script { get; }
 }
 
-public class TeamTypesWindow : INItializableWindow
+public class TeamTypesWindow : INItializableWindow, IOpenable
 {
     public TeamTypesWindow(WindowManager windowManager, Map map, ReferenceListWindow referenceListWindow) : base(windowManager)
     {

@@ -251,22 +251,32 @@ class TopBarMenu : EditorPanel
         var scriptingContextMenu = new EditorContextMenu(WindowManager);
         scriptingContextMenu.Name = nameof(scriptingContextMenu);
 
-        void AddScriptingWindowEntryWithHotkey(string text, KeyboardCommand command, Action openWindow)
+        void AddScriptingWindow<T>(string text, KeyboardCommand command, Func<T> getWindow) where T : EditorWindow, IOpenable
         {
-            command.Triggered += (s, e) => openWindow();
-            scriptingContextMenu.AddItem(text, openWindow, null, null, null, command.GetKeyDisplayString);
+            command.Triggered += (s, e) =>
+            {
+                var window = getWindow();
+
+                // A window stays visible while fading out. Let another keypress reopen it.
+                if (window.Visible && !window.IsClosing)
+                    window.Hide();
+                else
+                    window.Open();
+            };
+
+            scriptingContextMenu.AddItem(text, () => getWindow().Open(), null, null, null, command.GetKeyDisplayString);
         }
 
         var commands = KeyboardCommands.Instance;
-        AddScriptingWindowEntryWithHotkey(Translate(this, "Scipting.Houses", "Houses"), commands.OpenHouses, () => windowController.HousesWindow.Open());
-        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.Triggers", "Triggers"), commands.OpenTriggers, () => windowController.TriggersWindow.Open());
-        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.TriggerGraph", "Trigger Graph"), commands.OpenTriggerGraph, () => windowController.TriggerGraphWindow.Open());
-        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.Tags", "Tags"), commands.OpenTags, () => windowController.TagsWindow.Open());
-        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.TaskForces", "TaskForces"), commands.OpenTaskForces, () => windowController.TaskForcesWindow.Open());
-        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.Scripts", "Scripts"), commands.OpenScripts, () => windowController.ScriptsWindow.Open());
-        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.TeamTypes", "TeamTypes"), commands.OpenTeamTypes, () => windowController.TeamTypesWindow.Open());
-        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.LocalVariables", "Local Variables"), commands.OpenLocalVariables, () => windowController.LocalVariablesWindow.Open());
-        AddScriptingWindowEntryWithHotkey(Translate(this, "Scripting.AITriggers", "AITriggers"), commands.OpenAITriggers, () => windowController.AITriggersWindow.Open());
+        AddScriptingWindow(Translate(this, "Scipting.Houses", "Houses"), commands.OpenHouses, () => windowController.HousesWindow);
+        AddScriptingWindow(Translate(this, "Scripting.Triggers", "Triggers"), commands.OpenTriggers, () => windowController.TriggersWindow);
+        AddScriptingWindow(Translate(this, "Scripting.TriggerGraph", "Trigger Graph"), commands.OpenTriggerGraph, () => windowController.TriggerGraphWindow);
+        AddScriptingWindow(Translate(this, "Scripting.Tags", "Tags"), commands.OpenTags, () => windowController.TagsWindow);
+        AddScriptingWindow(Translate(this, "Scripting.TaskForces", "TaskForces"), commands.OpenTaskForces, () => windowController.TaskForcesWindow);
+        AddScriptingWindow(Translate(this, "Scripting.Scripts", "Scripts"), commands.OpenScripts, () => windowController.ScriptsWindow);
+        AddScriptingWindow(Translate(this, "Scripting.TeamTypes", "TeamTypes"), commands.OpenTeamTypes, () => windowController.TeamTypesWindow);
+        AddScriptingWindow(Translate(this, "Scripting.LocalVariables", "Local Variables"), commands.OpenLocalVariables, () => windowController.LocalVariablesWindow);
+        AddScriptingWindow(Translate(this, "Scripting.AITriggers", "AITriggers"), commands.OpenAITriggers, () => windowController.AITriggersWindow);
 
         var scriptingButton = new MenuButton(WindowManager, scriptingContextMenu);
         scriptingButton.Name = nameof(scriptingButton);

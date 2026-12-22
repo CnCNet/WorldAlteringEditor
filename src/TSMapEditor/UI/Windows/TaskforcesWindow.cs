@@ -23,7 +23,7 @@ public enum TaskForceSortMode
 /// <summary>
 /// A window that allows the user to edit the map's TaskForces.
 /// </summary>
-public class TaskforcesWindow : INItializableWindow
+public class TaskforcesWindow : INItializableWindow, IOpenable
 {
     public TaskforcesWindow(WindowManager windowManager, Map map, ReferenceListWindow referenceListWindow) : base(windowManager)
     {
