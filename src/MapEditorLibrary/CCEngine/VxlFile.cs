@@ -96,7 +96,8 @@ public class VxlFile : VirtualFile
 
     };
 
-    public class Voxel
+    // Models can have tens of thousands of voxels, so avoid a heap allocation for each of them.
+    public struct Voxel
     {
         public byte X;
         public byte Y;
@@ -267,7 +268,7 @@ public class VxlFile : VirtualFile
             }
         }
 
-        public Voxel GetVoxel(uint x, uint y, uint z)
+        public Voxel? GetVoxel(uint x, uint y, uint z)
         {
             if (x < Spans.GetLength(0) && y < Spans.GetLength(1) && z < Spans[x, y].Voxels.Count)
                 return Spans[x, y].Voxels[(int)z];

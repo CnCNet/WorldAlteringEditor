@@ -47,20 +47,12 @@ public class VoxelModel : IDisposable
 
     public PositionedTexture GetFrame(byte facing, RampType ramp, bool affectedByLighting)
     {
-        // The game only renders 32 facings, so round it to the closest true facing
-        facing = Convert.ToByte(Math.Clamp(
-            Math.Round((float)facing / 8, MidpointRounding.AwayFromZero) * 8,
-            byte.MinValue,
-            byte.MaxValue));
-
-        var key = (facing, ramp);
-        if (Frames.TryGetValue(key, out PositionedTexture value))
-            return value;
-
-        Palette palette = this.palette.GetPalette();
-        var (pixels, width, height, offset) = VxlRenderer.Render(graphicsDevice, facing, ramp, vxl, hva, palette, vpl, forRemap: false);
-        var frame = pixels == null ? null : frameAtlas.Add(pixels, width, height, offset);
-        Frames.Add(key, frame);
+        var key = (RoundFacing(facing), ramp);
+        if (!Frames.TryGetValue(key, out PositionedTexture frame))
+        {
+            RenderFrames(key);
+            frame = Frames[key];
+        }
 
         return frame;
     }
@@ -70,44 +62,37 @@ public class VoxelModel : IDisposable
         if (!remapable)
             return null;
 
+        var key = (RoundFacing(facing), ramp);
+        if (!RemapFrames.TryGetValue(key, out PositionedTexture frame))
+        {
+            RenderFrames(key);
+            frame = RemapFrames[key];
+        }
+
+        return frame;
+    }
+
+    /// <summary>
+    /// Renders the regular frame and, for remapable models, the remap frame.
+    /// </summary>
+    private void RenderFrames((byte facing, RampType ramp) key)
+    {
+        Palette palette = this.palette.GetPalette();
+        var (pixels, remapPixels, width, height, offset) = VxlRenderer.Render(graphicsDevice, key.facing, key.ramp, vxl, hva, palette, vpl, withRemap: remapable);
+
+        Frames[key] = pixels == null ? null : frameAtlas.Add(pixels, width, height, offset);
+
+        if (remapable)
+            RemapFrames[key] = remapPixels == null ? null : frameAtlas.Add(remapPixels, width, height, offset);
+    }
+
+    private static byte RoundFacing(byte facing)
+    {
         // The game only renders 32 facings, so round it to the closest true facing
-        facing = Convert.ToByte(Math.Clamp(
+        return Convert.ToByte(Math.Clamp(
             Math.Round((float)facing / 8, MidpointRounding.AwayFromZero) * 8,
             byte.MinValue,
             byte.MaxValue));
-
-        var key = (facing, ramp);
-        if (RemapFrames.TryGetValue(key, out PositionedTexture value))
-            return value;
-
-        Palette palette = this.palette.GetPalette();
-        var (pixels, width, height, offset) = VxlRenderer.Render(graphicsDevice, facing, ramp, vxl, hva, palette, vpl, forRemap: true);
-        if (pixels == null)
-        {
-            RemapFrames.Add(key, null);
-            return null;
-        }
-
-        for (int i = 0; i < pixels.Length; i++)
-        {
-            Color color = pixels[i];
-
-            if (color == Color.Magenta)
-            {
-                pixels[i] = Color.Transparent;
-                continue;
-            }
-
-            // The other colors form a brightened grayscale remap mask.
-            float remapColor = Math.Max(color.R / 255.0f, Math.Max(color.G / 255.0f, color.B / 255.0f));
-            remapColor *= Constants.RemapBrightenFactor;
-            pixels[i] = new Color(remapColor, remapColor, remapColor, color.A);
-        }
-
-        var frame = frameAtlas.Add(pixels, width, height, offset);
-        RemapFrames.Add(key, frame);
-
-        return frame;
     }
 
     public void ClearFrames()
