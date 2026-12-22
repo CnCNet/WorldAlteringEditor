@@ -4,6 +4,7 @@ using MapEditorLibrary.Models;
 using MapEditorLibrary.Mutations;
 using MapEditorMCP;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
 using Rampastring.Tools;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.Windowing;
@@ -407,6 +408,7 @@ class UIManager : XNAControl, IWindowParentControl
 
     private void InitKeyboard()
     {
+        Game.Window.TextInput += Window_TextInput;
         Keyboard.OnKeyDown += Keyboard_OnKeyDown;
 
         KeyboardCommands.Instance = new KeyboardCommands();
@@ -421,6 +423,7 @@ class UIManager : XNAControl, IWindowParentControl
 
     private void ClearKeyboard()
     {
+        Game.Window.TextInput -= Window_TextInput;
         Keyboard.OnKeyDown -= Keyboard_OnKeyDown;
         KeyboardCommands.Instance.ClearCommandSubscriptions();
     }
@@ -688,6 +691,25 @@ class UIManager : XNAControl, IWindowParentControl
         overlayFrameSelector.ClientRectangleUpdated += UpdateTileAndOverlaySelectorArea;
     }
 
+    private void Window_TextInput(object sender, TextInputEventArgs e)
+    {
+        if (char.IsControl(e.Character) || WindowManager.SelectedControl is not XNAListBox { AllowKeyboardInput: true, AllowCharacterInput: true } listBox)
+            return;
+
+        // Don't let a shortcut also select the next list item starting with that character.
+        //
+        // There's a slight timing bug here: MonoGame calls TextInput event handlers before XNAUI
+        // has updated the keyboard, so we are reading the previous frame's keyboard state here.
+        // If a user presses Alt + A both keys on the same frame, XNAUI will not consider Alt as pressed.
+        // This means that if there is a command bound to just A, it will be triggered even though Alt is down.
+        // Practically, it's hard to hit two keys at the exact same frame, especially with WAE's typically high frame rates.
+        if (FindCommand(e.Key, true) == null)
+            return;
+
+        listBox.AllowKeyboardInput = false;
+        AddCallback(() => listBox.AllowKeyboardInput = true);
+    }
+
     private void Keyboard_OnKeyDown(object sender, Rampastring.XNAUI.Input.KeyPressEventArgs e)
     {
         if (!WindowManager.HasFocus)
@@ -699,11 +721,11 @@ class UIManager : XNAControl, IWindowParentControl
         var selectedControl = WindowManager.SelectedControl;
         if (selectedControl != null)
         {
-            if (selectedControl is XNATextBox || selectedControl is XNAListBox)
+            if (selectedControl is XNATextBox || (selectedControl is XNAListBox listBox && listBox.AllowKeyboardInput && listBox.AllowCharacterInput))
                 return;
         }
 
-        // Send the key for the map UI. If there is a cursor action active, this allows
+        // Send the input to the map UI. If there is a cursor action active, this allows
         // the cursor action to handle input first.
         mapUI.HandleKeyDown(sender, e);
         if (e.Handled)
@@ -713,46 +735,54 @@ class UIManager : XNAControl, IWindowParentControl
         // - for example, if there's two commands, one that is activated by pressing A,
         // and another that is activated by pressing Alt + A, DON'T match on the first
         // one if Alt is down
-        foreach (var keyboardCommand in KeyboardCommands.Instance.Commands)
+        KeyboardCommand keyboardCommand = FindCommand(e.PressedKey, true);
+        if (keyboardCommand != null)
         {
-            if (keyboardCommand.ForActionsOnly)
-                continue;
+            e.Handled = true;
 
-            if (e.PressedKey == keyboardCommand.Key.Key)
-            {
-                // Key matches, check modifiers
-
-                if (((keyboardCommand.Key.Modifiers & KeyboardModifiers.Alt) == KeyboardModifiers.Alt) != Keyboard.IsAltHeldDown())
-                    continue;
-
-                if (((keyboardCommand.Key.Modifiers & KeyboardModifiers.Ctrl) == KeyboardModifiers.Ctrl) != Keyboard.IsCtrlHeldDown())
-                    continue;
-
-                if (((keyboardCommand.Key.Modifiers & KeyboardModifiers.Shift)) == KeyboardModifiers.Shift != Keyboard.IsShiftHeldDown())
-                    continue;
-
-                // All keys match, perform the command!
-                e.Handled = true;
-
-                keyboardCommand.Action?.Invoke();
-                keyboardCommand.DoTrigger();
-                break;
-            }
+            keyboardCommand.Action?.Invoke();
+            keyboardCommand.DoTrigger();
         }
 
         // If the key wasn't handled, check for modifierless keys and allow pressing
         // them even if a modifier key is down
         if (!e.Handled)
         {
-            foreach (var keyboardCommand in KeyboardCommands.Instance.Commands)
+            keyboardCommand = FindCommand(e.PressedKey, false);
+            if (keyboardCommand != null)
             {
-                if (keyboardCommand.ForActionsOnly)
-                    continue;
+                e.Handled = true;
 
-                if (e.PressedKey == keyboardCommand.Key.Key)
+                keyboardCommand.Action?.Invoke();
+                keyboardCommand.DoTrigger();
+            }
+        }
+    }
+
+    private KeyboardCommand FindCommand(Keys pressedKey, bool requireSameModifiers)
+    {
+        foreach (var keyboardCommand in KeyboardCommands.Instance.Commands)
+        {
+            if (keyboardCommand.ForActionsOnly)
+                continue;
+
+            if (pressedKey == keyboardCommand.Key.Key)
+            {
+                // Key matches, check modifiers
+
+                if (requireSameModifiers)
                 {
-                    // Key matches, check modifiers
+                    if (((keyboardCommand.Key.Modifiers & KeyboardModifiers.Alt) == KeyboardModifiers.Alt) != Keyboard.IsAltHeldDown())
+                        continue;
 
+                    if (((keyboardCommand.Key.Modifiers & KeyboardModifiers.Ctrl) == KeyboardModifiers.Ctrl) != Keyboard.IsCtrlHeldDown())
+                        continue;
+
+                    if (((keyboardCommand.Key.Modifiers & KeyboardModifiers.Shift)) == KeyboardModifiers.Shift != Keyboard.IsShiftHeldDown())
+                        continue;
+                }
+                else
+                {
                     if (((keyboardCommand.Key.Modifiers & KeyboardModifiers.Alt) == KeyboardModifiers.Alt) && !Keyboard.IsAltHeldDown())
                         continue;
 
@@ -761,16 +791,14 @@ class UIManager : XNAControl, IWindowParentControl
 
                     if (((keyboardCommand.Key.Modifiers & KeyboardModifiers.Shift)) == KeyboardModifiers.Shift && !Keyboard.IsShiftHeldDown())
                         continue;
-
-                    // All keys match, perform the command!
-                    e.Handled = true;
-
-                    keyboardCommand.Action?.Invoke();
-                    keyboardCommand.DoTrigger();
-                    break;
                 }
+
+                // All keys match, return the command!
+                return keyboardCommand;
             }
         }
+
+        return null;
     }
 
     private void TileDisplay_SelectedTileChanged(object sender, EventArgs e)
