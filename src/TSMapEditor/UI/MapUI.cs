@@ -342,10 +342,8 @@ public class MapUI : XNAControl, ICursorActionTarget, IMutationTarget, IMapScree
 
     private void EditorState_CursorActionChanged(object sender, EventArgs e)
     {
-        if (lastTileUnderCursor != null)
-            AddRefreshPoint(lastTileUnderCursor.CoordsToPoint(), 3);
-
         lastTileUnderCursor = null;
+        InvalidateMap();
     }
 
     public override void OnMouseScrolled(InputEventArgs inputEventArgs)
@@ -461,6 +459,11 @@ public class MapUI : XNAControl, ICursorActionTarget, IMutationTarget, IMapScree
 
     public override void OnMouseEnter()
     {
+        // A window can still be fading out when a cursor action starts.
+        // Draw the preview as soon as the map becomes active again, even if the mouse hasn't moved.
+        if (CursorAction != null)
+            InvalidateMap();
+
         if (isRightClickScrolling)
             rightClickScrollInitPos = GetCursorPoint();
 

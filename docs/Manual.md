@@ -89,3 +89,9 @@ WAE automatically saves a backup of your map every few minutes to prevent data l
 **Auto-save does not overwrite your open map file**, but instead the save is written to a subdirectory called `AutoSaves` inside WAE's directory. If you encounter a crash or other issues that would cause work to be lost, you can find the latest autosave file from WAE's directory, copy it and continue your work from it.
 
 Auto-saves older than one day are purged automatically. The latest 5 auto-saves are never purged automatically.
+
+## Quick Search
+
+Press `Ctrl + T` or choose *Tools -> Quick Search...* to find objects, collections, tile sets, connected tiles and terrain generator presets available on the current map. Search by name, INI ID or type. For example, searching for `tank`.
+
+The first match is highlighted. Use the up and down arrow keys to move through the results, then press Enter or double-click a result to activate its tool.

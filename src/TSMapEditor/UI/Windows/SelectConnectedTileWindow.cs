@@ -41,12 +41,8 @@ public class SelectConnectedTileWindow : SelectObjectWindow<ConnectedTileType>
     {
         lbObjectList.Clear();
 
-        foreach (ConnectedTileType connectedTileType in map.EditorConfig.ConnectedTileTypes.Where(ctt =>
-                     ctt.AllowedTheaters.Exists(theaterName => theaterName.Equals(map.TheaterName, StringComparison.OrdinalIgnoreCase))))
+        foreach (var connectedTileType in map.EditorConfig.ConnectedTileTypes.Where(t => t.IsValidForTheater(map.TheaterName)))
         {
-            if (!connectedTileType.IsLegal)
-                continue;
-
             lbObjectList.AddItem(new XNAListBoxItem()
             {
                 Text = connectedTileType.Name,

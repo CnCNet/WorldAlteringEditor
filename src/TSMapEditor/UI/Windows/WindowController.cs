@@ -2,7 +2,10 @@
 using Rampastring.XNAUI.Windowing;
 using System;
 using TSMapEditor.Rendering;
+using TSMapEditor.UI.Controls;
+using TSMapEditor.UI.CursorActions;
 using TSMapEditor.UI.Notifications;
+using TSMapEditor.UI.Sidebar;
 using TSMapEditor.UI.Windows.MainMenuWindows;
 using TSMapEditor.UI.Windows.TerrainGenerator;
 
@@ -48,16 +51,19 @@ public class WindowController : XNAWindowController
     public MirroringWindow MirroringWindow { get; private set; }
     public RenderedObjectsConfigurationWindow RenderedObjectsConfigurationWindow { get; private set; }
     public ConfigureAlliesWindow ConfigureAlliesWindow { get; private set; }
-    public SelectConnectedTileWindow SelectConnectedTileWindow { get; private set; }
     public MegamapGenerationOptionsWindow MegamapGenerationOptionsWindow { get; private set; }
     public HistoryWindow HistoryWindow { get; private set; }
     public AboutWindow AboutWindow { get; private set; }
+    public SelectBridgeWindow SelectBridgeWindow { get; private set; }
+    public SelectConnectedTileWindow SelectConnectedTileWindow { get; private set; }
+    public QuickSearchWindow QuickSearchWindow { get; private set; }
 
     public WindowController(Rampastring.XNAUI.Windowing.IWindowParentControl windowParentControl) : base(windowParentControl)
     {
     }
 
-    public void Initialize(Map map, EditorState editorState, NotificationManager notificationManager, ICursorActionTarget cursorActionTarget)
+    public void Initialize(Map map, EditorState editorState, NotificationManager notificationManager, ICursorActionTarget cursorActionTarget,
+        EditorSidebar editorSidebar, TileSelector tileSelector)
     {
         BasicSectionConfigWindow = new BasicSectionConfigWindow(WindowParentControl.WindowManager, map);
         RegisterWindow(BasicSectionConfigWindow);
@@ -169,11 +175,6 @@ public class WindowController : XNAWindowController
         ConfigureAlliesWindow = new ConfigureAlliesWindow(WindowParentControl.WindowManager, map);
         RegisterWindow(ConfigureAlliesWindow);
 
-        SelectConnectedTileWindow = new SelectConnectedTileWindow(WindowParentControl.WindowManager, map);
-        // TODO add a way for WindowController windows to use DarkeningPanels
-        // DarkeningPanel.InitializeAndAddToParentControlWithChild(WindowParentControl.WindowManager, windowParentControl, SelectConnectedTileWindow);
-        RegisterWindow(SelectConnectedTileWindow);
-
         MegamapGenerationOptionsWindow = new MegamapGenerationOptionsWindow(WindowParentControl.WindowManager);
         RegisterWindow(MegamapGenerationOptionsWindow);
 
@@ -182,6 +183,24 @@ public class WindowController : XNAWindowController
 
         AboutWindow = new AboutWindow(WindowParentControl.WindowManager);
         RegisterWindow(AboutWindow);
+
+        void PlaceBridge(BridgeType bridge) => editorState.CursorAction = new PlaceBridgeCursorAction(cursorActionTarget, bridge);
+
+        SelectBridgeWindow = new SelectBridgeWindow(WindowParentControl.WindowManager, map);
+        RegisterModalWindow(SelectBridgeWindow).Hidden += (s, e) =>
+        {
+            if (SelectBridgeWindow.SelectedObject != null)
+                PlaceBridge(SelectBridgeWindow.SelectedObject);
+        };
+
+        SelectConnectedTileWindow = new SelectConnectedTileWindow(WindowParentControl.WindowManager, map);
+        RegisterModalWindow(SelectConnectedTileWindow);
+
+        // Register Quick Search last so its panel appears above the other selectors.
+        QuickSearchWindow = new QuickSearchWindow(WindowParentControl.WindowManager, map, editorSidebar, tileSelector, TerrainGeneratorConfigWindow,
+            navigateToReference);
+        QuickSearchWindow.BridgeSelected += (s, bridge) => PlaceBridge(bridge);
+        RegisterModalWindow(QuickSearchWindow).LeftClick += (s, e) => QuickSearchWindow.Close();
 
         TeamTypesWindow.TaskForceOpened += TeamTypesWindow_TaskForceOpened;
         TeamTypesWindow.ScriptOpened += TeamTypesWindow_ScriptOpened;
@@ -194,6 +213,13 @@ public class WindowController : XNAWindowController
         Initialized?.Invoke(this, EventArgs.Empty);
 
         WindowParentControl.RenderResolutionChanged += (s, e) => RenderResolutionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private DarkeningPanel RegisterModalWindow(EditorWindow window)
+    {
+        // RegisterWindow would attach the window directly to the editor. A modal window
+        // belongs to its darkening panel, which stays above the regular windows.
+        return DarkeningPanel.InitializeAndAddToParentControlWithChild(WindowParentControl.WindowManager, WindowParentControl.AddChild, window);
     }
 
     private void NavigateToReference(object target, Map map, IMapView mapView, NotificationManager notificationManager)
@@ -218,6 +244,11 @@ public class WindowController : XNAWindowController
             case TeamType teamType when map.TeamTypes.Contains(teamType):
                 TeamTypesWindow.Open();
                 TeamTypesWindow.SelectTeamType(teamType, reveal: true);
+                break;
+
+            case TaskForce taskForce when map.TaskForces.Contains(taskForce):
+                TaskForcesWindow.Open();
+                TaskForcesWindow.SelectTaskForce(taskForce, reveal: true);
                 break;
 
             case Script script when map.Scripts.Contains(script):
@@ -279,6 +310,9 @@ public class WindowController : XNAWindowController
 
     public override void Clear()
     {
+        // The modals aren't cleared by this, but UIManager.Kill() recursively kills all child controls,
+        // including the darkening panels and their modals, so we don't need to explicitly clear them.
+
         TeamTypesWindow.TaskForceOpened -= TeamTypesWindow_TaskForceOpened;
         TeamTypesWindow.ScriptOpened -= TeamTypesWindow_ScriptOpened;
         TeamTypesWindow.TagOpened -= Window_TagOpened;

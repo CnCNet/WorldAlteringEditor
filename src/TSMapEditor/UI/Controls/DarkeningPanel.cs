@@ -133,11 +133,14 @@ public class DarkeningPanel : XNAPanel
     }
 
     public static DarkeningPanel InitializeAndAddToParentControlWithChild(WindowManager windowManager, XNAControl parent, XNAControl child)
+        => InitializeAndAddToParentControlWithChild(windowManager, parent.AddChild, child);
+
+    public static DarkeningPanel InitializeAndAddToParentControlWithChild(WindowManager windowManager, Action<XNAControl> addToParent, XNAControl child)
     {
         var darkeningPanel = new DarkeningPanel(windowManager);
         darkeningPanel.DrawOrder = 1;
         darkeningPanel.UpdateOrder = 1;
-        parent.AddChild(darkeningPanel);
+        addToParent(darkeningPanel);
         darkeningPanel.AddChild(child);
         darkeningPanel.Hide();
         darkeningPanel.Alpha = 0f;

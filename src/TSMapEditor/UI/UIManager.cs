@@ -153,8 +153,22 @@ class UIManager : XNAControl, IWindowParentControl
         tileInfoDisplay.X = Width - tileInfoDisplay.Width;
         mapUI.TileInfoDisplay = tileInfoDisplay;
 
+        tileSelector = new TileSelector(WindowManager, map, theaterGraphics, placeTerrainCursorAction, editorState);
+        tileSelector.Height = 300;
+        UpdateTileSelectorBounds();
+        AddChild(tileSelector);
+        tileSelector.TileDisplay.SelectedTileChanged += TileDisplay_SelectedTileChanged;
+        tileSelector.ClientRectangleUpdated += UpdateTileAndOverlaySelectorArea;
+
+        overlayFrameSelector = new OverlayFrameSelector(WindowManager, theaterGraphics, editorState);
+        overlayFrameSelector.ClientRectangle = tileSelector.ClientRectangle;
+        AddChild(overlayFrameSelector);
+        overlayFrameSelector.SelectedFrameChanged += OverlayFrameSelector_SelectedFrameChanged;
+        overlayFrameSelector.ClientRectangleUpdated += UpdateTileAndOverlaySelectorArea;
+        overlayFrameSelector.Disable();
+
         InitNotificationManager();
-        windowController.Initialize(map, editorState, notificationManager, mapUI);
+        windowController.Initialize(map, editorState, notificationManager, mapUI, editorSidebar, tileSelector);
 
         topBarMenu = new TopBarMenu(WindowManager, mutationManager, mapUI, map, windowController);
         topBarMenu.Width = editorSidebar.Width;
@@ -164,26 +178,8 @@ class UIManager : XNAControl, IWindowParentControl
         if (topBarMenu.Width != editorSidebar.Width)
         {
             editorSidebar.Width = topBarMenu.Width;
+            UpdateTileSelectorBounds();
         }
-
-        tileSelector = new TileSelector(WindowManager, map, theaterGraphics, placeTerrainCursorAction, editorState);
-        tileSelector.X = editorSidebar.Right;
-        tileSelector.Width = WindowManager.RenderResolutionX - tileSelector.X;
-        tileSelector.Height = 300;
-        tileSelector.Y = WindowManager.RenderResolutionY - tileSelector.Height;
-        AddChild(tileSelector);
-        tileSelector.TileDisplay.SelectedTileChanged += TileDisplay_SelectedTileChanged;
-        tileSelector.ClientRectangleUpdated += UpdateTileAndOverlaySelectorArea;
-
-        overlayFrameSelector = new OverlayFrameSelector(WindowManager, theaterGraphics, editorState);
-        overlayFrameSelector.X = editorSidebar.Right;
-        overlayFrameSelector.Width = tileSelector.Width;
-        overlayFrameSelector.Height = tileSelector.Height;
-        overlayFrameSelector.Y = tileSelector.Y;
-        AddChild(overlayFrameSelector);
-        overlayFrameSelector.SelectedFrameChanged += OverlayFrameSelector_SelectedFrameChanged;
-        overlayFrameSelector.ClientRectangleUpdated += UpdateTileAndOverlaySelectorArea;
-        overlayFrameSelector.Disable();
 
         var editorControlsPanel = new EditorControlsPanel(WindowManager, map, theaterGraphics,
             map.EditorConfig, editorState, windowController, placeTerrainCursorAction, placeWaypointCursorAction, mapUI);
@@ -677,6 +673,12 @@ class UIManager : XNAControl, IWindowParentControl
         overlayFrameSelector.Enable();
     }
 
+    private void UpdateTileSelectorBounds()
+    {
+        tileSelector.ClientRectangle = new Rectangle(editorSidebar.Right, WindowManager.RenderResolutionY - tileSelector.Height,
+            WindowManager.RenderResolutionX - editorSidebar.Right, tileSelector.Height);
+    }
+
     private void UpdateTileAndOverlaySelectorArea(object sender, EventArgs e)
     {
         tileSelector.ClientRectangleUpdated -= UpdateTileAndOverlaySelectorArea;
@@ -718,10 +720,17 @@ class UIManager : XNAControl, IWindowParentControl
         if (!IsActive)
             return;
 
-        var selectedControl = WindowManager.SelectedControl;
-        if (selectedControl != null)
+        if (windowController.QuickSearchWindow is { Enabled: true, IsClosing: false } quickSearchWindow)
         {
-            if (selectedControl is XNATextBox || (selectedControl is XNAListBox listBox && listBox.AllowKeyboardInput && listBox.AllowCharacterInput))
+            e.Handled = quickSearchWindow.HandleKeyPress(e.PressedKey);
+            return;
+        }
+
+        var selectedControl = WindowManager.SelectedControl;
+        if (selectedControl is XNATextBox || selectedControl is XNAListBox { AllowKeyboardInput: true, AllowCharacterInput: true })
+        {
+            // Ctrl and Alt are typically used for hotkeys, so don't allow a text box or list box capture them.
+            if (!Keyboard.IsCtrlHeldDown() && !Keyboard.IsAltHeldDown())
                 return;
         }
 

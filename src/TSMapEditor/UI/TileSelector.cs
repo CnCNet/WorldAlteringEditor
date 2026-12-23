@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using TSMapEditor.Rendering;
 using TSMapEditor.Settings;
@@ -183,6 +184,19 @@ public class TileSelector : EditorWindow
         base.Kill();
     }
 
+    public IEnumerable<TileSet> TileSets => lbTileSetList.Items.Select(item => (TileSet)item.Tag);
+
+    public void SelectTileSet(TileSet tileSet)
+    {
+        editorState.CursorAction = null;
+        tbSearch.Text = tbSearch.Suggestion;
+        lbTileSetList.SelectedIndex = lbTileSetList.Items.FindIndex(item => item.Tag == tileSet);
+        lbTileSetList.TopIndex = lbTileSetList.SelectedIndex;
+
+        if (lbTileSetList.IsScrolledToBottom())
+            lbTileSetList.ScrollToBottom();
+    }
+
     private void NextTileSet()
     {
         if (lbTileSetList.Items.Count == 0)
@@ -312,7 +326,7 @@ public class TileSelector : EditorWindow
                 if (tileSet == TileDisplay.TileSet)
                 {
                     lbTileSetList.SelectedIndexChanged -= LbTileSetList_SelectedIndexChanged;
-                    lbTileSetList.SelectedIndex = lbTileSetList.Items.Count;
+                    lbTileSetList.SelectedIndex = lbTileSetList.Items.Count - 1;
                     lbTileSetList.SelectedIndexChanged += LbTileSetList_SelectedIndexChanged;
                 }
             }

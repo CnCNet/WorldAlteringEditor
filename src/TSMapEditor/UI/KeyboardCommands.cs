@@ -15,6 +15,7 @@ public class KeyboardCommands
             Undo,
             Redo,
             Save,
+            QuickSearch,
             ConfigureCopiedObjects,
             Copy,
             CopyCustomShape,
@@ -121,6 +122,7 @@ public class KeyboardCommands
     public KeyboardCommand Undo { get; } = new KeyboardCommand("Undo", Translate("KeyboardCommands.Undo", "Undo"), new KeyboardCommandInput(Keys.Z, KeyboardModifiers.Ctrl));
     public KeyboardCommand Redo { get; } = new KeyboardCommand("Redo", Translate("KeyboardCommands.Redo", "Redo"), new KeyboardCommandInput(Keys.Y, KeyboardModifiers.Ctrl));
     public KeyboardCommand Save { get; } = new KeyboardCommand("Save", Translate("KeyboardCommands.SaveMap", "Save Map"), new KeyboardCommandInput(Keys.S, KeyboardModifiers.Ctrl));
+    public KeyboardCommand QuickSearch { get; } = new KeyboardCommand(nameof(QuickSearch), Translate("KeyboardCommands.QuickSearch", "Quick Search"), new KeyboardCommandInput(Keys.T, KeyboardModifiers.Ctrl));
     public KeyboardCommand ConfigureCopiedObjects { get; } = new KeyboardCommand("ConfigureCopiedObjects", Translate("KeyboardCommands.ConfigureCopiedObjects", "Configure Copied Objects"), new KeyboardCommandInput(Keys.None, KeyboardModifiers.None), false);
     public KeyboardCommand Copy { get; } = new KeyboardCommand("Copy", Translate("KeyboardCommands.Copy", "Copy"), new KeyboardCommandInput(Keys.C, KeyboardModifiers.Ctrl));
     public KeyboardCommand CopyCustomShape { get; } = new KeyboardCommand("CopyCustomShape", Translate("KeyboardCommands.CopyCustomShape", "Copy Custom Shape"), new KeyboardCommandInput(Keys.C, KeyboardModifiers.Alt));

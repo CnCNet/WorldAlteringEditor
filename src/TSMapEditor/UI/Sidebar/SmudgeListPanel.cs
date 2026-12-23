@@ -13,7 +13,7 @@ using TSMapEditor.UI.CursorActions;
 
 namespace TSMapEditor.UI.Sidebar;
 
-class SmudgeListPanel : XNAPanel, ISearchBoxContainer
+class SmudgeListPanel : XNAPanel, ISidebarObjectPanel
 {
     public SmudgeListPanel(WindowManager windowManager, EditorState editorState,
         Map map, TheaterGraphics theaterGraphics, ICursorActionTarget cursorActionTarget) : base(windowManager)

@@ -13,7 +13,7 @@ using TSMapEditor.UI.CursorActions;
 
 namespace TSMapEditor.UI.Sidebar;
 
-public class OverlayListPanel : XNAPanel, ISearchBoxContainer
+public class OverlayListPanel : XNAPanel, ISidebarObjectPanel
 {
     public OverlayListPanel(WindowManager windowManager, EditorState editorState,
         Map map, TheaterGraphics theaterGraphics, ICursorActionTarget cursorActionTarget,

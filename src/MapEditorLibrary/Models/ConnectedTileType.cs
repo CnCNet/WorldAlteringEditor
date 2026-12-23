@@ -383,4 +383,7 @@ public class ConnectedTileType
     /// Intentionally never assigned to anything else in debug mode - but is in release mode.
     /// </summary>
     public bool IsLegal { get; set; } = true;
+
+    public bool IsValidForTheater(string theaterName) =>
+        IsLegal && AllowedTheaters.Exists(t => t.Equals(theaterName, StringComparison.OrdinalIgnoreCase));
 }

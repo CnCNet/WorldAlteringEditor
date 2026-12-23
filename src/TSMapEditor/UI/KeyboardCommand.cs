@@ -149,7 +149,12 @@ public class KeyboardCommand
         return Key.GetKeyDisplayString(AllowedWithModifiersOnly);
     }
 
-    private bool AreModifiersDown(RKeyboard keyboard)
+    public bool HasModifiers()
+    {
+        return Key.Modifiers != KeyboardModifiers.None;
+    }
+
+    public bool AreModifiersDown(RKeyboard keyboard)
     {
         if ((Key.Modifiers & KeyboardModifiers.Alt) == KeyboardModifiers.Alt && !keyboard.IsAltHeldDown())
             return false;

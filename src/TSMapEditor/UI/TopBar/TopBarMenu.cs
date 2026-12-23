@@ -1,6 +1,5 @@
 ﻿using System;
 using System.IO;
-using System.Linq;
 using Rampastring.XNAUI;
 using TSMapEditor.Scripts;
 using TSMapEditor.Settings;
@@ -51,7 +50,7 @@ class TopBarMenu : EditorPanel
     private ManageBaseNodesCursorAction manageBaseNodesCursorAction;
     private PlaceVeinholeMonsterCursorAction placeVeinholeMonsterCursorAction;
 
-    private SelectBridgeWindow selectBridgeWindow;
+    private ConnectedTileType lastConnectedTileType;
 
     public override void Initialize()
     {
@@ -66,11 +65,8 @@ class TopBarMenu : EditorPanel
         manageBaseNodesCursorAction = new ManageBaseNodesCursorAction(mapUI);
         placeVeinholeMonsterCursorAction = new PlaceVeinholeMonsterCursorAction(mapUI);
 
-        selectBridgeWindow = new SelectBridgeWindow(WindowManager, map);
-        var selectBridgeDarkeningPanel = DarkeningPanel.InitializeAndAddToParentControlWithChild(WindowManager, Parent, selectBridgeWindow);
-        selectBridgeDarkeningPanel.Hidden += SelectBridgeDarkeningPanel_Hidden;
-
-        windowController.SelectConnectedTileWindow.ObjectSelected += SelectConnectedTileWindow_ObjectSelected;
+        windowController.SelectConnectedTileWindow.ObjectSelected += (s, e) => DrawConnectedTiles(windowController.SelectConnectedTileWindow.SelectedObject);
+        windowController.QuickSearchWindow.ConnectedTileSelected += (s, type) => DrawConnectedTiles(type);
 
         void AddSpacing(EditorContextMenu contextMenu)
         {
@@ -137,18 +133,16 @@ class TopBarMenu : EditorPanel
             }
             else
             {
-                editContextMenu.AddItem(Translate(this, "Edit.DrawBridge", "Draw Bridge..."), SelectBridge, null, null, null);
+                editContextMenu.AddItem(Translate(this, "Edit.DrawBridge", "Draw Bridge..."), windowController.SelectBridgeWindow.Open, null, null, null);
             }
         }
 
-        var theaterMatchingConnectedTileTypes = map.EditorConfig.ConnectedTileTypes.Where(ctt => ctt.IsLegal && ctt.AllowedTheaters.Exists(
-            theaterName => theaterName.Equals(map.TheaterName, StringComparison.OrdinalIgnoreCase))).ToList();
-        if (theaterMatchingConnectedTileTypes.Count > 0)
+        var connectedTileTypes = map.EditorConfig.ConnectedTileTypes.FindAll(t => t.IsValidForTheater(map.TheaterName));
+        if (connectedTileTypes.Count > 0)
         {
-            if (theaterMatchingConnectedTileTypes.Count == 1)
+            if (connectedTileTypes.Count == 1)
             {
-                editContextMenu.AddItem(Translate(this, "Edit.DrawConnectedTiles", "Draw Connected Tiles"), () => mapUI.EditorState.CursorAction =
-                    new DrawConnectedTilesCursorAction(mapUI, theaterMatchingConnectedTileTypes[0]), null, null, null);
+                editContextMenu.AddItem(Translate(this, "Edit.DrawConnectedTiles", "Draw Connected Tiles"), () => DrawConnectedTiles(connectedTileTypes[0]));
             }
             else
             {
@@ -215,6 +209,10 @@ class TopBarMenu : EditorPanel
 
         var toolsContextMenu = new EditorContextMenu(WindowManager);
         toolsContextMenu.Name = nameof(toolsContextMenu);
+        var quickSearch = KeyboardCommands.Instance.QuickSearch;
+        toolsContextMenu.AddItem(Translate(this, "Tools.QuickSearch", "Quick Search..."), quickSearch.DoTrigger, null, null, null, quickSearch.GetKeyDisplayString);
+        AddSpacing(toolsContextMenu);
+
         // toolsContextMenu.AddItem("Options");
         if (windowController.AutoApplyImpassableOverlayWindow.IsAvailable)
             toolsContextMenu.AddItem(Translate(this, "Tools.ApplyImpassableOverlay", "Apply Impassable Overlay..."), () => windowController.AutoApplyImpassableOverlayWindow.Open(), null, null, null);
@@ -292,6 +290,7 @@ class TopBarMenu : EditorPanel
         menuButtons = new MenuButton[] { fileButton, editButton, viewButton, toolsButton, scriptingButton };
         Array.ForEach(menuButtons, b => b.MouseEnter += MenuButton_MouseEnter);
 
+        quickSearch.Triggered += (s, e) => windowController.QuickSearchWindow.Open();
         KeyboardCommands.Instance.ConfigureCopiedObjects.Triggered += (s, e) => windowController.CopiedEntryTypesWindow.Open();
         KeyboardCommands.Instance.GenerateTerrain.Triggered += (s, e) => EnterTerrainGenerator();
         KeyboardCommands.Instance.ConfigureTerrainGenerator.Triggered += (s, e) => windowController.TerrainGeneratorConfigWindow.Open();
@@ -373,12 +372,18 @@ class TopBarMenu : EditorPanel
         messageBox.YesClickedAction = _ => windowController.MegamapGenerationOptionsWindow.Open(true);
     }
 
+    private void DrawConnectedTiles(ConnectedTileType type)
+    {
+        lastConnectedTileType = type;
+        mapUI.EditorState.CursorAction = new DrawConnectedTilesCursorAction(mapUI, type);
+    }
+
     private void RepeatLastConnectedTile()
     {
-        if (windowController.SelectConnectedTileWindow.SelectedObject == null)
+        if (lastConnectedTileType == null)
             windowController.SelectConnectedTileWindow.Open();
         else
-            SelectConnectedTileWindow_ObjectSelected(this, EventArgs.Empty);
+            DrawConnectedTiles(lastConnectedTileType);
     }
 
     private void OpenWithTextEditor()
@@ -477,22 +482,6 @@ class TopBarMenu : EditorPanel
         var generateTerrainCursorAction = new GenerateTerrainCursorAction(mapUI);
         generateTerrainCursorAction.TerrainGeneratorConfiguration = windowController.TerrainGeneratorConfigWindow.TerrainGeneratorConfig;
         mapUI.CursorAction = generateTerrainCursorAction;
-    }
-
-    private void SelectBridge()
-    {
-        selectBridgeWindow.Open();
-    }
-
-    private void SelectBridgeDarkeningPanel_Hidden(object sender, EventArgs e)
-    {
-        if (selectBridgeWindow.SelectedObject != null)
-            mapUI.EditorState.CursorAction = new PlaceBridgeCursorAction(mapUI, selectBridgeWindow.SelectedObject);
-    }
-
-    private void SelectConnectedTileWindow_ObjectSelected(object sender, EventArgs e)
-    {
-        mapUI.EditorState.CursorAction = new DrawConnectedTilesCursorAction(mapUI, windowController.SelectConnectedTileWindow.SelectedObject);
     }
 
     private void Open()

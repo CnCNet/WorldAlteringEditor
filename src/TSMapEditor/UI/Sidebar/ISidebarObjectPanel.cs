@@ -2,7 +2,8 @@
 
 namespace TSMapEditor.UI.Sidebar;
 
-interface ISearchBoxContainer
+interface ISidebarObjectPanel
 {
     XNASuggestionTextBox SearchBox { get; }
+    TreeView ObjectTreeView { get; }
 }

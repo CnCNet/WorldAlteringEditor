@@ -6,6 +6,7 @@ using Rampastring.XNAUI.XNAControls;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using TSMapEditor.Rendering;
 using TSMapEditor.UI.Controls;
 using TSMapEditor.UI.CursorActions;
@@ -174,8 +175,34 @@ public class EditorSidebar : EditorWindow
         {
             if (activePanel != null)
             {
-                if (activePanel is ISearchBoxContainer searchBoxContainer)
-                    WindowManager.SelectedControl = searchBoxContainer.SearchBox;
+                if (activePanel is ISidebarObjectPanel objectPanel)
+                    WindowManager.SelectedControl = objectPanel.SearchBox;
+            }
+        }
+    }
+
+    public IEnumerable<TreeViewNode> GetObjectNodes()
+    {
+        // A type can appear under multiple owners, or in both the vehicle and naval lists.
+        return modePanels.Cast<ISidebarObjectPanel>()
+            .SelectMany(panel => panel.ObjectTreeView.Categories)
+            .SelectMany(category => category.Nodes)
+            .Where(node => editorState.ObjectOwner != null || node.Tag is not TechnoType)
+            .DistinctBy(node => node.Tag);
+    }
+
+    public void SelectObject(TreeViewNode node)
+    {
+        // Exiting the old action clears its tree selection, possibly in the same panel.
+        editorState.CursorAction = null;
+
+        for (int i = 0; i < modePanels.Length; i++)
+        {
+            var panel = (ISidebarObjectPanel)modePanels[i];
+            if (panel.ObjectTreeView.SelectNode(node))
+            {
+                lbSelection.SelectedIndex = i;
+                return;
             }
         }
     }

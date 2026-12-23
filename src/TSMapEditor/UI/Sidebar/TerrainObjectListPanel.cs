@@ -13,7 +13,7 @@ using TSMapEditor.UI.CursorActions;
 
 namespace TSMapEditor.UI.Sidebar;
 
-public class TerrainObjectListPanel : XNAPanel, ISearchBoxContainer
+public class TerrainObjectListPanel : XNAPanel, ISidebarObjectPanel
 {
     public TerrainObjectListPanel(WindowManager windowManager, EditorState editorState,
         Map map, TheaterGraphics theaterGraphics, ICursorActionTarget cursorActionTarget) : base(windowManager)

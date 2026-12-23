@@ -196,8 +196,14 @@ public class TreeView : EditorPanel
     /// <param name="text">The search term.</param>
     /// <param name="findNext">Whether the find the next matching node that follows the currently selected node.
     /// If set to false, then simply finds the first matching node.</param>
-    public void FindNode(string text, bool findNext)
+    public void FindNode(string text, bool findNext) => FindNode(node => node.Text.Contains(text, StringComparison.OrdinalIgnoreCase), findNext);
+
+    public bool SelectNode(TreeViewNode node) => FindNode(candidate => candidate == node, false);
+
+    private bool FindNode(Predicate<TreeViewNode> condition, bool findNext)
     {
+        ArgumentNullException.ThrowIfNull(condition);
+
         TreeViewNode foundNode = null;
         int accumulatedHeight = 0;
         bool selectedFound = false;
@@ -210,7 +216,7 @@ public class TreeView : EditorPanel
             {
                 var currentNode = category.Nodes[i];
 
-                if (currentNode.Text.ToUpperInvariant().Contains(text.ToUpperInvariant()))
+                if (condition(currentNode))
                 {
                     if (findNext && currentNode == SelectedNode)
                     {
@@ -238,7 +244,6 @@ public class TreeView : EditorPanel
             SelectedNode = foundNode;
 
             // Scroll the view to the found item
-            int contentHeight = GetTotalContentHeight();
             if (accumulatedHeight + LineHeight + MARGIN > ViewTop + Height)
             {
                 ViewTop += accumulatedHeight + LineHeight + MARGIN - (ViewTop + Height);
@@ -250,6 +255,8 @@ public class TreeView : EditorPanel
 
             RefreshScrollbar();
         }
+
+        return foundNode != null;
     }
 
     private int GetTotalContentHeight()

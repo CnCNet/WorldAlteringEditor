@@ -7,6 +7,7 @@ using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using TSMapEditor.UI.Controls;
 
 namespace TSMapEditor.UI.Windows.TerrainGenerator;
@@ -283,6 +284,15 @@ public class TerrainGeneratorConfigWindow : EditorWindow
 
         var configs = terrainGeneratorUserPresets.GetConfigurationsForCurrentTheater();
         configs.ForEach(c => ddPresets.AddItem(new XNADropDownItem() { Text = c.Name, Tag = c }));
+    }
+
+    public IEnumerable<TerrainGeneratorConfiguration> Presets => ddPresets.Items.Select(item => (TerrainGeneratorConfiguration)item.Tag);
+
+    public void ApplyPreset(TerrainGeneratorConfiguration preset)
+    {
+        LoadConfig(preset);
+        TerrainGeneratorConfig = preset;
+        ConfigApplied?.Invoke(this, EventArgs.Empty);
     }
 
     private void DdPresets_SelectedIndexChanged(object sender, EventArgs e)

@@ -17,7 +17,7 @@ namespace TSMapEditor.UI.Sidebar;
 /// <summary>
 /// A base class for all object type list panels.
 /// </summary>
-public abstract class ObjectListPanel : XNAPanel, ISearchBoxContainer
+public abstract class ObjectListPanel : XNAPanel, ISidebarObjectPanel
 {
     /// <summary>
     /// Helper structure used for building sidebar object categories.

@@ -179,6 +179,11 @@ public class INItializableWindow : EditorWindow
             {
                 control.Text = Parser.Instance.GetExprValueString(kvp.Value, "Text", control);
             }
+            else if (kvp.Key == "$WrapWidth" && control is XNALabel label)
+            {
+                int width = Parser.Instance.GetExprValue(kvp.Value, label);
+                label.Text = string.Join(Environment.NewLine, Renderer.GetFixedTextLines(label.Text, label.FontIndex, width));
+            }
             else if (!isForLayout && kvp.Key.StartsWith("$Column", StringComparison.Ordinal) && control is XNAMultiColumnListBox listBox)
             {
                 int separatorIndex = kvp.Value.LastIndexOf(':');
