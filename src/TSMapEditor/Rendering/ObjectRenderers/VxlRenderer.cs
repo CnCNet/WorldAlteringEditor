@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Rampastring.XNAUI;
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using static MapEditorLibrary.CCEngine.VxlFile;
 using Color = Microsoft.Xna.Framework.Color;
@@ -40,11 +41,79 @@ public class VxlRenderer
         new [] { 4, 0, 3 }, new [] { 3, 7, 4 }, // left
     };
 
-    public static (Color[] Pixels, int Width, int Height, Point2D Offset) Render(GraphicsDevice graphicsDevice, byte facing, RampType ramp,
-        VxlFile vxl, HvaFile hva, Palette palette, VplFile vpl = null, bool forRemap = false)
+    // Voxels are drawn as cubes with a size of 1, so a larger scale leaves gaps between them
+    private const float MaxGaplessScale = 1.001f;
+
+    private const int VerticesPerVoxel = 8;
+    private const int IndicesPerVoxel = 12 * 3;
+
+    // Corners of a voxel's cube relative to its center
+    private static readonly Vector3[] CornerOffsets =
+    {
+        new(-0.5f, 0.5f, -0.5f), // A1 // 0
+        new(0.5f, 0.5f, -0.5f), // B1 // 1
+        new(0.5f, 0.5f, 0.5f), // C1 // 2
+        new(-0.5f, 0.5f, 0.5f), // D1 // 3
+
+        new(-0.5f, -0.5f, -0.5f), // A2 // 4
+        new(0.5f, -0.5f, -0.5f), // B2 // 5
+        new(0.5f, -0.5f, 0.5f), // C2 // 6
+        new(-0.5f, -0.5f, 0.5f) // D2 // 7
+    };
+
+    // Normals of the cube's faces, in the order of VertexIndexTriangles and the bits of a face mask
+    private static readonly Vector3[] FaceNormals =
+    {
+        Vector3.UnitY, -Vector3.UnitY, -Vector3.UnitZ, Vector3.UnitZ, Vector3.UnitX, -Vector3.UnitX
+    };
+
+    /// <summary>
+    /// The cube corners used by each face mask, and the triangle indices into those corners.
+    /// </summary>
+    private static readonly (int[] Corners, int[] Indices)[] FaceMaskGeometry = BuildFaceMaskGeometry();
+
+    private static (int[] Corners, int[] Indices)[] BuildFaceMaskGeometry()
+    {
+        var geometry = new (int[] Corners, int[] Indices)[1 << FaceNormals.Length];
+
+        for (int faceMask = 0; faceMask < geometry.Length; faceMask++)
+        {
+            var corners = new List<int>();
+            var indices = new List<int>();
+
+            for (int i = 0; i < VertexIndexTriangles.Length; i++)
+            {
+                // Each face consists of two triangles
+                if ((faceMask & (1 << (i / 2))) == 0)
+                    continue;
+
+                foreach (int corner in VertexIndexTriangles[i])
+                {
+                    int localIndex = corners.IndexOf(corner);
+                    if (localIndex < 0)
+                    {
+                        localIndex = corners.Count;
+                        corners.Add(corner);
+                    }
+
+                    indices.Add(localIndex);
+                }
+            }
+
+            geometry[faceMask] = (corners.ToArray(), indices.ToArray());
+        }
+
+        return geometry;
+    }
+
+    /// <summary>
+    /// Renders a voxel model. Returns the regular image and, if requested, the remap image.
+    /// </summary>
+    public static (Color[] Pixels, Color[] RemapPixels, int Width, int Height, Point2D Offset) Render(GraphicsDevice graphicsDevice, byte facing, RampType ramp,
+        VxlFile vxl, HvaFile hva, Palette palette, VplFile vpl = null, bool withRemap = false)
     {
         if (vxl.Sections.Count > hva.Sections.Count)
-            return (null, 0, 0, Point2D.Zero);
+            return (null, null, 0, 0, Point2D.Zero);
 
         /*********** Voxel space setup **********/
 
@@ -67,13 +136,32 @@ public class VxlRenderer
         rotateToWorld *= Matrix.CreateRotationX(MathHelper.ToRadians(-60f));
         Matrix world = rotateToWorld * tilt * Scale;
 
-        var vertexData = new List<VertexPositionColor>();
-        var vertexIndices = new List<int>();
+        // The camera is orthographic, so the same faces point away from it for every voxel
+        int frontFaceMask = 0;
+
+        for (int i = 0; i < FaceNormals.Length; i++)
+        {
+            if (Vector3.TransformNormal(FaceNormals[i], world).Z > -0.0001f)
+                frontFaceMask |= 1 << i;
+        }
+
+        int maxVoxelCount = 0;
+
+        foreach (var section in vxl.Sections)
+        {
+            for (int x = 0; x < section.SizeX; x++)
+            {
+                for (int y = 0; y < section.SizeY; y++)
+                    maxVoxelCount += section.Spans[x, y].Voxels.Count;
+            }
+        }
+
+        var vertexData = ArrayPool<VertexPositionColor>.Shared.Rent(maxVoxelCount * VerticesPerVoxel);
+        var vertexIndices = ArrayPool<int>.Shared.Rent(maxVoxelCount * IndicesPerVoxel);
+        int vertexCount = 0;
+        int indexCount = 0;
 
         Rectangle imageBounds = new Rectangle();
-
-        // Allocate memory for vertices to use in loop below
-        var verticesArray = new VertexPositionColor[8];
 
         foreach (var section in vxl.Sections)
         {
@@ -91,33 +179,78 @@ public class VxlRenderer
             // Move to the origin, transform however the .hva tells us, then scale
             var sectionTransform = sectionScale * sectionHvaTransform * sectionTranslation;
 
-            for (int x = 0; x < section.SizeX; x++)
+            int sizeX = section.SizeX;
+            int sizeY = section.SizeY;
+            int sizeZ = section.SizeZ;
+
+            // If there are no gaps between the voxels, faces that touch a neighbouring voxel can't be seen
+            float maxScale = Math.Max(section.ScaleX, Math.Max(section.ScaleY, section.ScaleZ));
+            bool cullTouchingFaces = maxScale < MaxGaplessScale && HasOnlyTranslation(sectionHvaTransform);
+            bool[] occupied = null;
+
+            if (cullTouchingFaces)
             {
-                for (int y = 0; y < section.SizeY; y++)
+                int gridLength = sizeX * sizeY * sizeZ;
+                occupied = ArrayPool<bool>.Shared.Rent(gridLength);
+                Array.Clear(occupied, 0, gridLength);
+
+                for (int x = 0; x < sizeX; x++)
+                {
+                    for (int y = 0; y < sizeY; y++)
+                    {
+                        foreach (Voxel voxel in section.Spans[x, y].Voxels)
+                        {
+                            if (GetColorIndex(voxel, vpl, normalIndexToVplPage) != 0)
+                                occupied[(x * sizeY + y) * sizeZ + voxel.Z] = true;
+                        }
+                    }
+                }
+            }
+
+            bool IsOccupied(int x, int y, int z) =>
+                x >= 0 && y >= 0 && z >= 0 && x < sizeX && y < sizeY && z < sizeZ && occupied[(x * sizeY + y) * sizeZ + z];
+
+            for (int x = 0; x < sizeX; x++)
+            {
+                for (int y = 0; y < sizeY; y++)
                 {
                     foreach (Voxel voxel in section.Spans[x, y].Voxels)
                     {
-                        Vector3 position = new Vector3(voxel.X, voxel.Y, voxel.Z);
-                        Vector3 transformedPosition = Vector3.Transform(position, sectionTransform);
-
-                        byte colorIndex =
-                            vpl?.GetPaletteIndex(normalIndexToVplPage[voxel.NormalIndex], voxel.ColorIndex) ??
-                            voxel.ColorIndex;
+                        byte colorIndex = GetColorIndex(voxel, vpl, normalIndexToVplPage);
 
                         // Don't draw first color in the palette.
                         if (colorIndex == 0)
                             continue;
 
-                        // If we are drawing remap, draw all non-remap as magenta
-                        Color color = forRemap && colorIndex is < 0x10 or > 0x1F
-                            ? Color.Magenta
-                            : palette.Data[colorIndex].ToXnaColor();
+                        int faceMask = frontFaceMask;
 
-                        RenderVoxel(transformedPosition, color, vertexData.Count, vertexIndices, verticesArray);
-                        vertexData.AddRange(verticesArray);
+                        if (cullTouchingFaces)
+                        {
+                            for (int i = 0; i < FaceNormals.Length; i++)
+                            {
+                                Vector3 normal = FaceNormals[i];
+
+                                if (IsOccupied(x + (int)normal.X, y + (int)normal.Y, voxel.Z + (int)normal.Z))
+                                    faceMask &= ~(1 << i);
+                            }
+                        }
+
+                        if (faceMask == 0)
+                            continue;
+
+                        Vector3 position = new Vector3(voxel.X, voxel.Y, voxel.Z);
+                        Vector3 transformedPosition = Vector3.Transform(position, sectionTransform);
+
+                        // Draw the palette index, the actual colors are looked up after rendering
+                        var color = new Color(colorIndex, (byte)0, (byte)0, (byte)255);
+
+                        RenderVoxel(transformedPosition, color, faceMask, vertexData, ref vertexCount, vertexIndices, ref indexCount);
                     }
                 }
             }
+
+            if (occupied != null)
+                ArrayPool<bool>.Shared.Return(occupied);
 
             Rectangle sectionImageBounds = GetSectionBounds(section, world, sectionTransform);
             imageBounds = Rectangle.Union(imageBounds, sectionImageBounds);
@@ -130,8 +263,13 @@ public class VxlRenderer
             imageBounds.Width * 2, imageBounds.Height * 2);
 
         // The model is actually empty, return null so we can draw replacement text
-        if (vertexData.Count == 0)
-            return (null, 0, 0, Point2D.Zero);
+        if (vertexCount == 0)
+        {
+            ArrayPool<VertexPositionColor>.Shared.Return(vertexData);
+            ArrayPool<int>.Shared.Return(vertexIndices);
+
+            return (null, null, 0, 0, Point2D.Zero);
+        }
 
         var renderTarget = new RenderTarget2D(graphicsDevice, Convert.ToInt32(imageBounds.Width / ModelScale), Convert.ToInt32(imageBounds.Height / ModelScale), false, SurfaceFormat.Color, DepthFormat.Depth24);
         Renderer.PushRenderTarget(renderTarget);
@@ -150,16 +288,19 @@ public class VxlRenderer
         VertexBuffer vertexBuffer = new VertexBuffer(
             graphicsDevice,
             typeof(VertexPositionColor),
-            vertexData.Count, 
+            vertexCount,
             BufferUsage.None);
-        vertexBuffer.SetData(vertexData.ToArray());
+        vertexBuffer.SetData(vertexData, 0, vertexCount);
 
         IndexBuffer triangleListIndexBuffer = new IndexBuffer(
             graphicsDevice,
             IndexElementSize.ThirtyTwoBits,
-            vertexIndices.Count,
+            indexCount,
             BufferUsage.None);
-        triangleListIndexBuffer.SetData(vertexIndices.ToArray());
+        triangleListIndexBuffer.SetData(vertexIndices, 0, indexCount);
+
+        ArrayPool<VertexPositionColor>.Shared.Return(vertexData);
+        ArrayPool<int>.Shared.Return(vertexIndices);
 
         graphicsDevice.Indices = triangleListIndexBuffer;
         graphicsDevice.SetVertexBuffer(vertexBuffer);
@@ -167,10 +308,10 @@ public class VxlRenderer
         foreach (EffectPass pass in basicEffect.CurrentTechnique.Passes)
         {
             pass.Apply();
-            graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, vertexIndices.Count / 3);
+            graphicsDevice.DrawIndexedPrimitives(PrimitiveType.TriangleList, 0, 0, indexCount / 3);
         }
 
-        var croppedImage = Helpers.ReadCroppedTexturePixels(renderTarget);
+        var (pixels, width, height, offset) = Helpers.ReadCroppedTexturePixels(renderTarget);
 
         Renderer.PopRenderTarget();
         renderTarget.Dispose();
@@ -178,7 +319,38 @@ public class VxlRenderer
         vertexBuffer.Dispose();
         triangleListIndexBuffer.Dispose();
 
-        return croppedImage;
+        Color[] remapPixels = withRemap ? new Color[pixels.Length] : null;
+
+        for (int i = 0; i < pixels.Length; i++)
+        {
+            if (pixels[i].A == 0)
+                continue;
+
+            byte colorIndex = pixels[i].R;
+            Color color = palette.Data[colorIndex].ToXnaColor();
+            pixels[i] = color;
+
+            if (remapPixels != null && colorIndex is >= 0x10 and <= 0x1F)
+            {
+                // The remap colors form a brightened grayscale remap mask.
+                float remapColor = Math.Max(color.R / 255.0f, Math.Max(color.G / 255.0f, color.B / 255.0f));
+                remapColor *= Constants.RemapBrightenFactor;
+                remapPixels[i] = new Color(remapColor, remapColor, remapColor, color.A);
+            }
+        }
+
+        return (pixels, remapPixels, width, height, offset);
+    }
+
+    private static byte GetColorIndex(Voxel voxel, VplFile vpl, byte[] normalIndexToVplPage)
+    {
+        return vpl?.GetPaletteIndex(normalIndexToVplPage[voxel.NormalIndex], voxel.ColorIndex) ?? voxel.ColorIndex;
+    }
+
+    private static bool HasOnlyTranslation(Matrix matrix)
+    {
+        matrix.Translation = Vector3.Zero;
+        return matrix == Matrix.Identity;
     }
 
     private static readonly int[] SlopeAxisZAngles =
@@ -190,41 +362,16 @@ public class VxlRenderer
         180, -90, 0, 90
     };
 
-    private static void RenderVoxel(Vector3 position, Color color, int vertexIndexCount, List<int> vertexIndices, VertexPositionColor[] verticesArray)
+    private static void RenderVoxel(Vector3 position, Color color, int faceMask, VertexPositionColor[] vertices, ref int vertexCount, int[] vertexIndices, ref int indexCount)
     {
-        const float radius = 0.5f;
+        var (corners, indices) = FaceMaskGeometry[faceMask];
+        int firstVertex = vertexCount;
 
-        // Set up the coordinates of the voxel's corners
-        Span<Vector3> vertexCoordinates =
-        [
-            new(-1, 1, -1), // A1 // 0
-            new(1, 1, -1), // B1 // 1
-            new(1, 1, 1), // C1 // 2
-            new(-1, 1, 1), // D1 // 3
+        for (int i = 0; i < corners.Length; i++)
+            vertices[vertexCount++] = new VertexPositionColor(position + CornerOffsets[corners[i]], color);
 
-            new(-1, -1, -1), // A2 // 4
-            new(1, -1, -1), // B2 // 5
-            new(1, -1, 1), // C2 // 6
-            new(-1, -1, 1) // D2 // 7
-        ];
-
-        for (int i = 0; i < vertexCoordinates.Length; i++)
-        {
-            vertexCoordinates[i] *= radius;
-            vertexCoordinates[i] += position;
-        }
-
-        // Set up the vertices themselves
-        for (int i = 0; i < verticesArray.Length; i++)
-            verticesArray[i] = new VertexPositionColor(vertexCoordinates[i], color);
-
-        for (int i = 0; i < VertexIndexTriangles.Length; i++)
-        {
-            var triangle = VertexIndexTriangles[i];
-            vertexIndices.Add(triangle[0] + vertexIndexCount);
-            vertexIndices.Add(triangle[1] + vertexIndexCount);
-            vertexIndices.Add(triangle[2] + vertexIndexCount);
-        }
+        for (int i = 0; i < indices.Length; i++)
+            vertexIndices[indexCount++] = indices[i] + firstVertex;
     }
 
     // This uses the Blinn-Phong reflection model
