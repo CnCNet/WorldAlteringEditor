@@ -202,6 +202,7 @@ public class MapView : IMapView, IMapScreenCropper
     private List<Overlay> flatOverlaysToRender = new List<Overlay>();
     private List<GameObject> gameObjectsToRender = new List<GameObject>(); 
     private List<Smudge> smudgesToRender = new List<Smudge>();
+    private readonly List<CellTag> cellTagsToRender = new List<CellTag>();
     private List<AlphaImageRenderStruct> alphaImagesToRender = new List<AlphaImageRenderStruct>();
     private List<AlphaImageRenderStruct> previousAlphaImages = new List<AlphaImageRenderStruct>();
     private ObjectSpriteRecord objectSpriteRecord = new ObjectSpriteRecord();
@@ -793,6 +794,7 @@ public class MapView : IMapView, IMapScreenCropper
         refreshStopwatch.Restart();
 
         smudgesToRender.Clear();
+        cellTagsToRender.Clear();
         flatOverlaysToRender.Clear();
         structuresToRender.Clear();
         gameObjectsToRender.Clear();
@@ -813,7 +815,7 @@ public class MapView : IMapView, IMapScreenCropper
         SetTerrainEffectParams(TheaterGraphics.TheaterPalette.GetTexture());
 
         terrainBatcher.Begin(null, depthRenderStencilState);
-        DoForVisibleCells(DrawTerrainTileAndRegisterObjects);
+        DrawVisibleCells();
         terrainBatcher.End();
 
         // We do not need to write to the depth render target when drawing smudges and flat overlays.
@@ -864,8 +866,8 @@ public class MapView : IMapView, IMapScreenCropper
         if ((EditorState.RenderObjectFlags & RenderObjectFlags.BaseNodes) == RenderObjectFlags.BaseNodes)
             DrawBaseNodes();
 
-        if ((EditorState.RenderObjectFlags & RenderObjectFlags.CellTags) == RenderObjectFlags.CellTags)
-            DrawCellTags();
+        foreach (var cellTag in cellTagsToRender)
+            DrawCellTag(cellTag);
 
         if ((EditorState.RenderObjectFlags & RenderObjectFlags.Waypoints) == RenderObjectFlags.Waypoints)
             DrawWaypoints();
@@ -908,7 +910,7 @@ public class MapView : IMapView, IMapScreenCropper
 
     private bool IsRenderingWholeMap => renderingWholeMapForScreenCrop || (minimapNeedsRefresh && MinimapUsers.Count > 0);
 
-    private void DoForVisibleCells(Action<MapTile> action)
+    private void DrawVisibleCells()
     {
         int tlX;
         int tlY;
@@ -966,7 +968,7 @@ public class MapView : IMapView, IMapScreenCropper
                 var cell = Map.GetTile(coordX, coordY);
 
                 if (cell != null)
-                    action(cell);
+                    DrawTerrainTileAndRegisterObjects(cell);
             }
 
             for (int sx = 0; sx < xCellCount; sx++)
@@ -977,7 +979,7 @@ public class MapView : IMapView, IMapScreenCropper
                 var cell = Map.GetTile(coordX, coordY);
 
                 if (cell != null)
-                    action(cell);
+                    DrawTerrainTileAndRegisterObjects(cell);
             }
         }
     }
@@ -1004,6 +1006,9 @@ public class MapView : IMapView, IMapScreenCropper
 
         if ((EditorState.RenderObjectFlags & RenderObjectFlags.Smudges) == RenderObjectFlags.Smudges && tile.Smudge != null)
             smudgesToRender.Add(tile.Smudge);
+
+        if (tile.CellTag != null && IsRenderFlagEnabled(RenderObjectFlags.CellTags))
+            cellTagsToRender.Add(tile.CellTag);
 
         if ((EditorState.RenderObjectFlags & RenderObjectFlags.Overlay) == RenderObjectFlags.Overlay && tile.Overlay != null && tile.Overlay.OverlayType != null)
         {
@@ -1300,15 +1305,6 @@ public class MapView : IMapView, IMapScreenCropper
                 waypointsToRender[i].DrawRectangle.Y + ((Constants.CellSizeY - textDimensions.Y) / 2)),
                 waypointsToRender[i].Color);
         }
-    }
-
-    private void DrawCellTags()
-    {
-        DoForVisibleCells(t =>
-        {
-            if (t.CellTag != null)
-                DrawCellTag(t.CellTag);
-        });
     }
 
     private int CompareGameObjectsForRendering(GameObject obj1, GameObject obj2)
