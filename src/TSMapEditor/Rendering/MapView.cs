@@ -906,6 +906,8 @@ public class MapView : IMapView, IMapScreenCropper
         palettedTerrainDrawEffect.Parameters["PaletteTexture"].SetValue(paletteTexture);
     }
 
+    private bool IsRenderingWholeMap => renderingWholeMapForScreenCrop || (minimapNeedsRefresh && MinimapUsers.Count > 0);
+
     private void DoForVisibleCells(Action<MapTile> action)
     {
         int tlX;
@@ -913,7 +915,7 @@ public class MapView : IMapView, IMapScreenCropper
         int camRight;
         int camBottom;
 
-        if (renderingWholeMapForScreenCrop || (minimapNeedsRefresh && MinimapUsers.Count > 0))
+        if (IsRenderingWholeMap)
         {
             // If the minimap needs a full refresh, then we need to re-render the whole map
             tlX = 0;
@@ -1974,48 +1976,51 @@ public class MapView : IMapView, IMapScreenCropper
 
     private void DrawTubes()
     {
+        const int ArrowHeadLength = 10;
+
+        // Include arrows that start outside the view but extend into it
+        var visibleArea = IsRenderingWholeMap ? mapRenderTarget.Bounds : GetCameraRectangle();
+        visibleArea.Inflate(Constants.CellSizeX + ArrowHeadLength, Constants.CellSizeY + ArrowHeadLength);
+
         foreach (var tube in Map.Tubes)
         {
-            var entryCellCenterPoint = CellMath.CellCenterPointFromCellCoords(tube.EntryPoint, Map);
-            var exitCellCenterPoint = CellMath.CellCenterPointFromCellCoords(tube.ExitPoint, Map);
-            var entryCell = Map.GetTile(tube.EntryPoint);
-            int height = 0;
-            if (entryCell != null && !EditorState.Is2DMode)
-                height = entryCell.Level * Constants.CellHeight;
-
-            Point2D currentPoint = tube.EntryPoint;
-
             Color color = tube.Pending ? Color.Orange : Color.LimeGreen;
 
             if (tube.Directions.Count == 0)
             {
                 var drawPoint = CellMath.CellTopLeftPointFromCellCoords_3D(tube.EntryPoint, Map).ToXNAPoint();
-                var drawRectangle = new Rectangle(drawPoint.X, drawPoint.Y, EditorGraphics.GenericTileWithBorderTexture.Width, EditorGraphics.GenericTileWithBorderTexture.Height);
-                Renderer.DrawTexture(EditorGraphics.GenericTileWithBorderTexture, drawRectangle, color);
+                var texture = EditorGraphics.GenericTileWithBorderTexture;
+                var drawRectangle = new Rectangle(drawPoint.X, drawPoint.Y, texture.Width, texture.Height);
+
+                if (visibleArea.Intersects(drawRectangle))
+                    Renderer.DrawTexture(texture, drawRectangle, color);
+
+                continue;
             }
+
+            var entryCell = Map.GetTile(tube.EntryPoint);
+            int height = entryCell != null && !EditorState.Is2DMode ? entryCell.Level * Constants.CellHeight : 0;
+            var heightOffset = new Point2D(0, height);
+            Point2D currentPoint = tube.EntryPoint;
+            var currentPixelPoint = CellMath.CellCenterPointFromCellCoords(currentPoint, Map) - heightOffset;
 
             foreach (var direction in tube.Directions)
             {
                 Point2D nextPoint = currentPoint.NextPointFromTubeDirection(direction);
 
-                if (nextPoint != currentPoint)
-                {
-                    var currentPixelPoint = CellMath.CellCenterPointFromCellCoords(currentPoint, Map);
-                    var nextPixelPoint = CellMath.CellCenterPointFromCellCoords(nextPoint, Map);
+                if (nextPoint == currentPoint)
+                    continue;
 
-                    DrawArrow(currentPixelPoint.ToXNAVector() - new Vector2(0, height),
-                        nextPixelPoint.ToXNAVector() - new Vector2(0, height),
-                        color, 0.25f, 10f, 1);
-                }
+                var nextPixelPoint = CellMath.CellCenterPointFromCellCoords(nextPoint, Map) - heightOffset;
+
+                if (visibleArea.Contains(currentPixelPoint.X, currentPixelPoint.Y))
+                    RendererExtensions.DrawArrow(currentPixelPoint.ToXNAVector(), nextPixelPoint.ToXNAVector(), color, 0.25f, ArrowHeadLength);
 
                 currentPoint = nextPoint;
+                currentPixelPoint = nextPixelPoint;
             }
         }
     }
-
-    private static void DrawArrow(Vector2 start, Vector2 end,
-        Color color, float angleDiff, float sideLineLength, int thickness = 1)
-        => RendererExtensions.DrawArrow(start, end, color, angleDiff, sideLineLength, thickness);
 
     private void DrawMirroringGuides()
     {
