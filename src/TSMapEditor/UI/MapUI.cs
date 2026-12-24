@@ -313,7 +313,7 @@ public class MapUI : XNAControl, ICursorActionTarget, IMutationTarget, IMapScree
         Map.RefreshCellLighting(EditorState.LightingPreviewState, EditorState.LightDisabledLightSources, null);
 
         // And then re-draw the whole map
-        InvalidateMap();
+        InvalidateMapForMinimap();
     }
 
     private void MinimapWindow_MegamapClicked(object sender, MegamapClickedEventArgs e)

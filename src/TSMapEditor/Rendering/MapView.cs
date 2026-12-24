@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -176,7 +177,6 @@ public class MapView : IMapView, IMapScreenCropper
 
     private RenderTarget2D mapRenderTarget;                      // Render target for terrain
     private RenderTarget2D transparencyRenderTarget;             // Render target for map UI elements (celltags etc.) that are only refreshed if something in the map changes (due to performance reasons)
-    private RenderTarget2D transparencyPerFrameRenderTarget;     // Render target for map UI elements that are redrawn each frame
     private RenderTarget2D compositeRenderTarget;                // Render target where all the above is combined
     private RenderTarget2D alphaRenderTarget;                    // Render target for alpha map
     private RenderTarget2D minimapRenderTarget;                  // For minimap and megamap rendering
@@ -203,6 +203,7 @@ public class MapView : IMapView, IMapScreenCropper
     private List<GameObject> gameObjectsToRender = new List<GameObject>(); 
     private List<Smudge> smudgesToRender = new List<Smudge>();
     private List<AlphaImageRenderStruct> alphaImagesToRender = new List<AlphaImageRenderStruct>();
+    private List<AlphaImageRenderStruct> previousAlphaImages = new List<AlphaImageRenderStruct>();
     private ObjectSpriteRecord objectSpriteRecord = new ObjectSpriteRecord();
 
     private List<WaypointDrawStruct> waypointsToRender = new List<WaypointDrawStruct>();
@@ -559,7 +560,7 @@ public class MapView : IMapView, IMapScreenCropper
         CreateDepthStencilStates();
         InitBatchers();
 
-        Map.LocalSizeChanged += (s, e) => InvalidateMap();
+        Map.LocalSizeChanged += (s, e) => InvalidateMapForMinimap();
         Map.MapHeightChanged += (s, e) => InvalidateMap();
         Map.Lighting.ColorsRefreshed += (s, e) => Map_LightingColorsRefreshed();
         Map.CellLightingModified += Map_CellLightingModified;
@@ -643,10 +644,12 @@ public class MapView : IMapView, IMapScreenCropper
     {
         mapRenderTarget?.Dispose();
         transparencyRenderTarget?.Dispose();
-        transparencyPerFrameRenderTarget?.Dispose();
         compositeRenderTarget?.Dispose();
         alphaRenderTarget?.Dispose();
         minimapRenderTarget?.Dispose();
+
+        alphaImagesToRender.Clear();
+        previousAlphaImages.Clear();
     }
 
     public void RefreshRenderTargets()
@@ -655,7 +658,6 @@ public class MapView : IMapView, IMapScreenCropper
 
         mapRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
         transparencyRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color);
-        transparencyPerFrameRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color);
         compositeRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color);
         alphaRenderTarget = CreateAlphaLightRenderTarget();
         minimapRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color);
@@ -781,7 +783,7 @@ public class MapView : IMapView, IMapScreenCropper
 
         using var texture = new D3D11.Texture2D(nativeDevice, description);
 
-        // FromNativeHandle retains its own reference. The light pass clears the target before each use.
+        // FromNativeHandle retains its own reference. The light pass clears the target on each rebuild.
         return RenderTarget2D.FromNativeHandle(GraphicsDevice, texture.NativePointer, description.Width, description.Height, SurfaceFormat.Alpha8);
 #endif
     }
@@ -794,6 +796,8 @@ public class MapView : IMapView, IMapScreenCropper
         flatOverlaysToRender.Clear();
         structuresToRender.Clear();
         gameObjectsToRender.Clear();
+
+        (previousAlphaImages, alphaImagesToRender) = (alphaImagesToRender, previousAlphaImages);
         alphaImagesToRender.Clear();
 
         Renderer.PushRenderTarget(mapRenderTarget);
@@ -844,6 +848,10 @@ public class MapView : IMapView, IMapScreenCropper
 
         Renderer.PopRenderTarget();
 
+        // Panning and cursor previews can redraw the map without changing the lights.
+        if (alphaImagesToRender.Count > 0 && !alphaImagesToRender.SequenceEqual(previousAlphaImages))
+            DrawAlphaLightMap();
+
         refreshStopwatch.Stop();
         Console.WriteLine("Map render time: " + refreshStopwatch.Elapsed.TotalMilliseconds);
     }
@@ -874,6 +882,9 @@ public class MapView : IMapView, IMapScreenCropper
         {
             Map.DoForAllValidTiles(DrawIceGrowthHighlight);
         }
+
+        if (EditorState.RenderInvisibleInGameObjects)
+            DrawMapBorder();
 
         Renderer.PopRenderTarget();
     }
@@ -1012,7 +1023,7 @@ public class MapView : IMapView, IMapScreenCropper
                     AddStructureToRender(structure);
 
                     if (structure.ObjectType.AlphaShape != null && IsRenderFlagEnabled(RenderObjectFlags.AlphaLights))
-                        alphaImagesToRender.Add(new AlphaImageRenderStruct(structure.Position, structure.ObjectType.AlphaShape, structure));
+                        AddAlphaImageToRender(structure, structure.ObjectType.AlphaShape);
                 }
             }
         }
@@ -1047,8 +1058,32 @@ public class MapView : IMapView, IMapScreenCropper
             AddGameObjectToRender(tile.TerrainObject);
 
             if (tile.TerrainObject.TerrainType.AlphaShape != null && IsRenderFlagEnabled(RenderObjectFlags.AlphaLights))
-                alphaImagesToRender.Add(new AlphaImageRenderStruct(tile.TerrainObject.Position, tile.TerrainObject.TerrainType.AlphaShape, tile.TerrainObject));
+                AddAlphaImageToRender(tile.TerrainObject, tile.TerrainObject.TerrainType.AlphaShape);
         }
+    }
+
+    private void AddAlphaImageToRender(GameObject owner, ShapeImage alphaImage)
+    {
+        int frameCount = alphaImage.GetFrameCount();
+        if (frameCount <= 0)
+            return;
+
+        int frame = 0;
+
+        if (frameCount > 1 && owner is TechnoBase techno)
+            frame = techno.Facing / ((Constants.FacingMax + 1) / frameCount);
+
+        var alphaTexture = alphaImage.GetFrame(frame);
+        if (alphaTexture == null)
+            return;
+
+        // Snapshot the actual draw inputs. The same object can move, rotate or change elevation between draws.
+        var pixelPoint = EditorState.Is2DMode ? CellMath.CellCenterPointFromCellCoords(owner.Position, Map) :
+            CellMath.CellCenterPointFromCellCoords_3D(owner.Position, Map);
+        var rectangle = new Rectangle(pixelPoint.X - alphaTexture.ShapeWidth / 2 + alphaTexture.OffsetX,
+            pixelPoint.Y - alphaTexture.ShapeHeight / 2 + alphaTexture.OffsetY, alphaTexture.Texture.Width, alphaTexture.Texture.Height);
+
+        alphaImagesToRender.Add(new AlphaImageRenderStruct(alphaTexture.Texture, rectangle));
     }
 
     private bool IsRenderFlagEnabled(RenderObjectFlags flag)
@@ -1661,67 +1696,64 @@ public class MapView : IMapView, IMapScreenCropper
         Renderer.FillRectangle(new Rectangle(rectangle.X, impassableY - (BorderThickness / 2), rectangle.Width, BorderThickness), Color.Teal * 0.25f);
     }
 
-    public void DrawTechnoRangeIndicators(TechnoBase techno)
+    private void DrawTechnoRangeIndicators(TechnoBase techno, Rectangle sourceRectangle, Rectangle destinationRectangle)
     {
-        if (techno == null)
+        if (techno == null || sourceRectangle.Width <= 0 || sourceRectangle.Height <= 0 || destinationRectangle.Width <= 0 || destinationRectangle.Height <= 0)
             return;
 
-        double range = techno.GetWeaponRange();
-        if (range > 0.0)
-        {
-            DrawRangeIndicator(techno, range, techno.Owner.XNAColor);
-        }
+        double weaponRange = techno.GetWeaponRange();
+        double guardRange = techno.GetGuardRange();
+        double gapRange = techno.GetGapGeneratorRange();
+        double cloakRange = techno.GetCloakGeneratorRange();
+        double sensorRange = techno.GetSensorArrayRange();
 
-        range = techno.GetGuardRange();
-        if (range > 0.0)
-        {
-            DrawRangeIndicator(techno, range, techno.Owner.XNAColor * 0.25f);
-        }
+        if (weaponRange <= 0 && guardRange <= 0 && gapRange <= 0 && cloakRange <= 0 && sensorRange <= 0)
+            return;
 
-        range = techno.GetGapGeneratorRange();
-        if (range > 0.0)
-        {
-            DrawRangeIndicator(techno, range, Color.Black * 0.75f);
-        }
-
-        range = techno.GetCloakGeneratorRange();
-        if (range > 0.0)
-        {
-            DrawRangeIndicator(techno, range, techno.GetRadialColor());
-        }
-
-        range = techno.GetSensorArrayRange();
-        if (range > 0.0)
-        {
-            DrawRangeIndicator(techno, range, techno.GetRadialColor());
-        }
-    }
-
-    private void DrawRangeIndicator(TechnoBase techno, double range, Color color)
-    {
-        Point2D center = EditorState.Is2DMode ? 
-            CellMath.CellCenterPointFromCellCoords(techno.Position, Map) : 
+        var center = EditorState.Is2DMode ? CellMath.CellCenterPointFromCellCoords(techno.Position, Map) :
             CellMath.CellCenterPointFromCellCoords_3D(techno.Position, Map);
+        int bridgeHeightOffset = techno.IsOnBridge() ? Constants.CellHeight * Constants.HighBridgeHeight : 0;
 
-        int bridgeHeightOffset = techno.IsOnBridge() ? (Constants.CellHeight * Constants.HighBridgeHeight) : 0;
+        // Use the same clipped rectangles as the map layers. For the composite, both rectangles are in map coordinates.
+        var relativeCenter = new Vector2(center.X - sourceRectangle.X, center.Y - bridgeHeightOffset - sourceRectangle.Y);
+        var scale = new Vector2((float)destinationRectangle.Width / sourceRectangle.Width, (float)destinationRectangle.Height / sourceRectangle.Height);
+        var texture = EditorGraphics.RangeIndicatorTexture;
 
-        // Range is specified in "tile edge lengths",
-        // so we need a bit of trigonometry
+        // Ranges are specified in tile edge lengths. Round the radii in map pixels before applying zoom.
         double horizontalPixelRange = Constants.CellSizeX / Math.Sqrt(2.0);
         double verticalPixelRange = Constants.CellSizeY / Math.Sqrt(2.0);
 
-        int startX = center.X - (int)(range * horizontalPixelRange);
-        int startY = center.Y - bridgeHeightOffset - (int)(range * verticalPixelRange);
-        int endX = center.X + (int)(range * horizontalPixelRange);
-        int endY = center.Y - bridgeHeightOffset + (int)(range * verticalPixelRange);
+        void DrawRangeIndicator(double range, Color color)
+        {
+            var radius = new Vector2((int)(range * horizontalPixelRange), (int)(range * verticalPixelRange));
+            var textureScale = radius * 2 * scale / new Vector2(texture.Width, texture.Height);
 
-        // startX = Camera.ScaleIntWithZoom(startX - Camera.TopLeftPoint.X);
-        // startY = Camera.ScaleIntWithZoom(startY - Camera.TopLeftPoint.Y);
-        // endX = Camera.ScaleIntWithZoom(endX - Camera.TopLeftPoint.X);
-        // endY = Camera.ScaleIntWithZoom(endY - Camera.TopLeftPoint.Y);
+            Renderer.DrawTexture(texture, (relativeCenter - radius) * scale, 0f, Vector2.Zero, textureScale, color);
+        }
 
-        Renderer.DrawTexture(EditorGraphics.RangeIndicatorTexture,
-            new Rectangle(startX, startY, endX - startX, endY - startY), color);
+        // Flush the map layers before restricting the indicators to the visible portion of the map.
+        Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.LinearClamp, null, null, null));
+        var previousViewport = GraphicsDevice.Viewport;
+
+        GraphicsDevice.Viewport = new Viewport(destinationRectangle);
+
+        if (weaponRange > 0)
+            DrawRangeIndicator(weaponRange, techno.Owner.XNAColor);
+
+        if (guardRange > 0)
+            DrawRangeIndicator(guardRange, techno.Owner.XNAColor * 0.25f);
+
+        if (gapRange > 0)
+            DrawRangeIndicator(gapRange, Color.Black * 0.75f);
+
+        if (cloakRange > 0)
+            DrawRangeIndicator(cloakRange, techno.GetRadialColor());
+
+        if (sensorRange > 0)
+            DrawRangeIndicator(sensorRange, techno.GetRadialColor());
+
+        Renderer.PopSettings();
+        GraphicsDevice.Viewport = previousViewport;
     }
 
     public void DrawOnTileUnderCursor(MapTile tileUnderCursor, CursorAction cursorAction, bool isDraggingObject, bool isRotatingObject,
@@ -2084,7 +2116,7 @@ public class MapView : IMapView, IMapScreenCropper
         }
     }
 
-    public void Draw(bool isActive, TechnoBase technoUnderCursor, MapTile tileUnderCursor, CursorAction cursorAction,
+    public void Draw(bool isActive, TechnoBase rangePreviewTechno, MapTile tileUnderCursor, CursorAction cursorAction,
         IEnumerable<(Point2D Cell, bool CanPlace)> mirroredPreview)
     {
         ScreenCropRequest currentScreenCropRequest = TryBeginScreenCropRequest();
@@ -2107,10 +2139,7 @@ public class MapView : IMapView, IMapScreenCropper
             }
 
             CalculateMapRenderRectangles();
-
-            DrawPerFrameTransparentElements(technoUnderCursor);
-
-            DrawWorld();
+            DrawWorld(rangePreviewTechno);
 
             if (currentScreenCropRequest != null)
             {
@@ -2149,18 +2178,6 @@ public class MapView : IMapView, IMapScreenCropper
 
             throw;
         }
-    }
-
-    private void DrawPerFrameTransparentElements(TechnoBase technoUnderCursor)
-    {
-        Renderer.PushRenderTarget(transparencyPerFrameRenderTarget);
-
-        GraphicsDevice.Clear(Color.Transparent);
-
-        DrawMapBorder();
-        DrawTechnoRangeIndicators(technoUnderCursor);
-
-        Renderer.PopRenderTarget();
     }
 
     /// <summary>
@@ -2226,13 +2243,13 @@ public class MapView : IMapView, IMapScreenCropper
         mapRenderDestinationRectangle = new Rectangle(destinationX, destinationY, destinationWidth, destinationHeight);
     }
 
-    private void DrawWorld()
+    private void DrawWorld(TechnoBase rangePreviewTechno)
     {
         // Only minimap updates and screenshots need a composite in map coordinates.
         if (!renderingWholeMapForScreenCrop && MinimapUsers.Count == 0)
         {
             Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.PointClamp, null, null, null));
-            DrawMapLayers(mapRenderSourceRectangle, mapRenderDestinationRectangle);
+            DrawMapLayers(mapRenderSourceRectangle, mapRenderDestinationRectangle, rangePreviewTechno);
             Renderer.PopSettings();
 
             return;
@@ -2242,7 +2259,7 @@ public class MapView : IMapView, IMapScreenCropper
 
         Renderer.PushRenderTarget(compositeRenderTarget, mapLayerSpriteBatchSettings);
         GraphicsDevice.Clear(Color.Black);
-        DrawMapLayers(compositeRectangle, compositeRectangle);
+        DrawMapLayers(compositeRectangle, compositeRectangle, rangePreviewTechno);
         Renderer.PopRenderTarget();
 
         Renderer.PushSettings(mapLayerSpriteBatchSettings);
@@ -2253,12 +2270,10 @@ public class MapView : IMapView, IMapScreenCropper
     /// <summary>
     /// Draws the map with optional alpha lighting, then switches to alpha blending for the overlays.
     /// </summary>
-    private void DrawMapLayers(Rectangle sourceRectangle, Rectangle destinationRectangle)
+    private void DrawMapLayers(Rectangle sourceRectangle, Rectangle destinationRectangle, TechnoBase technoUnderCursor)
     {
         if (IsRenderFlagEnabled(RenderObjectFlags.AlphaLights) && alphaImagesToRender.Count > 0)
         {
-            DrawAlphaLightMap();
-
             alphaMapDrawEffect.Parameters["RenderSurface"].SetValue(mapRenderTarget);
             var settings = new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.PointClamp, null, null, alphaMapDrawEffect);
 
@@ -2272,7 +2287,7 @@ public class MapView : IMapView, IMapScreenCropper
 
         Renderer.ChangeSettings(mapLayerSpriteBatchSettings);
         Renderer.DrawTexture(transparencyRenderTarget, sourceRectangle, destinationRectangle, Color.White);
-        Renderer.DrawTexture(transparencyPerFrameRenderTarget, sourceRectangle, destinationRectangle, Color.White);
+        DrawTechnoRangeIndicators(technoUnderCursor, sourceRectangle, destinationRectangle);
     }
 
     private void DrawAlphaLightMap()
@@ -2285,27 +2300,7 @@ public class MapView : IMapView, IMapScreenCropper
         GraphicsDevice.Clear(useAlphaChannel ? new Color(0, 0, 0, NeutralAlphaLight) : new Color(NeutralAlphaLight, 0, 0, 0));
 
         foreach (var image in alphaImagesToRender)
-        {
-            int frameCount = image.AlphaImage.GetFrameCount();
-            if (frameCount <= 0)
-                continue;
-
-            int frame = 0;
-
-            if (frameCount > 1 && image.OwnerObject is TechnoBase ownerTechno)
-                frame = ownerTechno.Facing / ((Constants.FacingMax + 1) / frameCount);
-
-            var alphaTexture = image.AlphaImage.GetFrame(frame);
-            if (alphaTexture == null)
-                continue;
-
-            var pixelPoint = EditorState.Is2DMode ? CellMath.CellCenterPointFromCellCoords(image.Point, Map) :
-                CellMath.CellCenterPointFromCellCoords_3D(image.Point, Map);
-            var alphaDrawRectangle = new Rectangle(pixelPoint.X - alphaTexture.ShapeWidth / 2 + alphaTexture.OffsetX,
-                pixelPoint.Y - alphaTexture.ShapeHeight / 2 + alphaTexture.OffsetY, alphaTexture.Texture.Width, alphaTexture.Texture.Height);
-
-            Renderer.DrawTexture(alphaTexture.Texture, alphaDrawRectangle, Color.White);
-        }
+            Renderer.DrawTexture(image.Texture, image.DrawRectangle, Color.White);
 
         Renderer.PopRenderTarget();
     }
@@ -2323,8 +2318,6 @@ public class MapView : IMapView, IMapScreenCropper
         // Cleanup
         megamapTexture.Dispose();
         finalPreviewRenderTarget.Dispose();
-
-        InvalidateMapForMinimap();
     }
 
     /// <summary>
@@ -2393,11 +2386,6 @@ public class MapView : IMapView, IMapScreenCropper
 
         Renderer.BeginDraw();
 
-        // Clear out existing map UI
-        Renderer.PushRenderTarget(transparencyPerFrameRenderTarget);
-        GraphicsDevice.Clear(Color.Transparent);
-        Renderer.PopRenderTarget();
-
         // Emphasize cells with resources if that was requested
         if (megamapRenderOptions.HasFlag(MegamapRenderOptions.EmphasizeResources))
         {
@@ -2414,7 +2402,7 @@ public class MapView : IMapView, IMapScreenCropper
         InvalidateMapForMinimap();
         DrawVisibleMapPortion();
         CalculateMapRenderRectangles();
-        DrawWorld();
+        DrawWorld(null);
 
         // Mark player spots if that was requested
         if (megamapRenderOptions.HasFlag(MegamapRenderOptions.MarkPlayerSpots))
@@ -2463,5 +2451,6 @@ public class MapView : IMapView, IMapScreenCropper
         }
 
         EditorState.RenderInvisibleInGameObjects = true;
+        InvalidateMapForMinimap();
     }
 }
