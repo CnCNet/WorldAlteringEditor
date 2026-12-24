@@ -2237,17 +2237,48 @@ public class MapView : IMapView, IMapScreenCropper
 
     private void DrawWorld()
     {
-        Rectangle sourceRectangle = new Rectangle(0, 0, mapRenderTarget.Width, mapRenderTarget.Height);
-        Rectangle destinationRectangle = sourceRectangle;
+        // The composite render target is only needed by the minimap and screenshots.
+        // Otherwise skip it, as using it on every frame is slow on large maps.
+        if (!renderingWholeMapForScreenCrop && MinimapUsers.Count == 0)
+        {
+            // Draw opaquely so the previous contents of the screen don't show through
+            DrawMapLayers(mapRenderSourceRectangle, mapRenderDestinationRectangle, BlendState.Opaque, null);
+            return;
+        }
+
+        Rectangle compositeRectangle = renderingWholeMapForScreenCrop || minimapNeedsRefresh ?
+            new Rectangle(0, 0, mapRenderTarget.Width, mapRenderTarget.Height) :
+            mapRenderSourceRectangle;
 
         Renderer.PushRenderTarget(compositeRenderTarget, new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, depthRenderStencilState, null, null));
 
         GraphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.Black, 0f, 0);
 
+        DrawMapLayers(compositeRectangle, compositeRectangle, BlendState.AlphaBlend, depthRenderStencilState);
+
+        Renderer.PopRenderTarget();
+
+        // Last, draw the composite render target directly to the screen.
+
+        Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null));
+
+        Renderer.DrawTexture(compositeRenderTarget,
+            mapRenderSourceRectangle,
+            mapRenderDestinationRectangle,
+            Color.White);
+
+        Renderer.PopSettings();
+    }
+
+    /// <summary>
+    /// Draws the given part of the map and its transparency layers to the current render target.
+    /// </summary>
+    private void DrawMapLayers(Rectangle sourceRectangle, Rectangle destinationRectangle, BlendState mapBlendState, DepthStencilState depthStencilState)
+    {
         // Rendering alpha images is a relatively expensive operation. Only do it if necessary.
         if (IsRenderFlagEnabled(RenderObjectFlags.AlphaLights) && alphaImagesToRender.Count > 0)
         {
-            // Accumulate the alpha lights, then combine them with the map in the composite render target.
+            // Accumulate the alpha lights, then combine them with the map in the current render target.
             bool useAlphaChannel = alphaRenderTarget.Format == SurfaceFormat.Alpha8;
 
             const int NeutralAlphaLight = 127;
@@ -2288,15 +2319,19 @@ public class MapView : IMapView, IMapScreenCropper
 
             alphaMapDrawEffect.Parameters["RenderSurface"].SetValue(mapRenderTarget);
             Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.PointClamp, null, null, alphaMapDrawEffect));
-            Renderer.DrawTexture(alphaRenderTarget, destinationRectangle, Color.White);
+            Renderer.DrawTexture(alphaRenderTarget, sourceRectangle, destinationRectangle, Color.White);
             Renderer.PopSettings();
         }
         else
         {
+            Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, mapBlendState, SamplerState.PointClamp, depthStencilState, null, null));
             Renderer.DrawTexture(mapRenderTarget, sourceRectangle, destinationRectangle, Color.White);
+            Renderer.PopSettings();
         }
 
         // Then draw transparency layers.
+
+        Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, depthStencilState, null, null));
 
         Renderer.DrawTexture(transparencyRenderTarget,
             sourceRectangle,
@@ -2306,17 +2341,6 @@ public class MapView : IMapView, IMapScreenCropper
         Renderer.DrawTexture(transparencyPerFrameRenderTarget,
             sourceRectangle,
             destinationRectangle,
-            Color.White);
-
-        Renderer.PopRenderTarget();
-
-        // Last, draw the composite render target directly to the screen.
-
-        Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null));
-
-        Renderer.DrawTexture(compositeRenderTarget,
-            mapRenderSourceRectangle,
-            mapRenderDestinationRectangle,
             Color.White);
 
         Renderer.PopSettings();
