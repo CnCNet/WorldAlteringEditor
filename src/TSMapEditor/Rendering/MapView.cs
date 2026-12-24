@@ -223,6 +223,9 @@ public class MapView : IMapView, IMapScreenCropper
     private Rectangle mapRenderSourceRectangle;
     private Rectangle mapRenderDestinationRectangle;
 
+    private static readonly SpriteBatchSettings mapLayerSpriteBatchSettings =
+        new(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null);
+
     // The two blend terms multiply the current light by twice the shader output.
     private readonly BlendState alphaLightBlendState = new BlendState
     {
@@ -653,7 +656,7 @@ public class MapView : IMapView, IMapScreenCropper
         mapRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color, DepthFormat.Depth24Stencil8);
         transparencyRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color);
         transparencyPerFrameRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color);
-        compositeRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color, DepthFormat.Depth24);
+        compositeRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color);
         alphaRenderTarget = CreateAlphaLightRenderTarget();
         minimapRenderTarget = CreateFullMapRenderTarget(SurfaceFormat.Color);
 
@@ -2161,29 +2164,17 @@ public class MapView : IMapView, IMapScreenCropper
     }
 
     /// <summary>
-    /// Draws the visible part of the map to the minimap.
+    /// Updates the visible part of the minimap or the entire map on a full refresh.
     /// </summary>
     public void DrawOnMinimap()
     {
         if (MinimapUsers.Count > 0)
         {
-            Renderer.PushRenderTarget(minimapRenderTarget);
+            var rectangle = minimapNeedsRefresh ? compositeRenderTarget.Bounds : mapRenderSourceRectangle;
 
-            if (minimapNeedsRefresh)
-            {
-                Renderer.DrawTexture(compositeRenderTarget,
-                    new Rectangle(0, 0, mapRenderTarget.Width, mapRenderTarget.Height),
-                    new Rectangle(0, 0, mapRenderTarget.Width, mapRenderTarget.Height),
-                    Color.White);
-            }
-            else
-            {
-                Renderer.DrawTexture(compositeRenderTarget,
-                    mapRenderSourceRectangle,
-                    mapRenderSourceRectangle,
-                    Color.White);
-            }
-
+            // Point sampling keeps this 1:1 copy from picking up pixels outside the composited area.
+            Renderer.PushRenderTarget(minimapRenderTarget, mapLayerSpriteBatchSettings);
+            Renderer.DrawTexture(compositeRenderTarget, rectangle, rectangle, Color.White);
             Renderer.PopRenderTarget();
         }
 
@@ -2237,113 +2228,86 @@ public class MapView : IMapView, IMapScreenCropper
 
     private void DrawWorld()
     {
-        // The composite render target is only needed by the minimap and screenshots.
-        // Otherwise skip it, as using it on every frame is slow on large maps.
+        // Only minimap updates and screenshots need a composite in map coordinates.
         if (!renderingWholeMapForScreenCrop && MinimapUsers.Count == 0)
         {
-            // Draw opaquely so the previous contents of the screen don't show through
-            DrawMapLayers(mapRenderSourceRectangle, mapRenderDestinationRectangle, BlendState.Opaque, null);
+            Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.PointClamp, null, null, null));
+            DrawMapLayers(mapRenderSourceRectangle, mapRenderDestinationRectangle);
+            Renderer.PopSettings();
+
             return;
         }
 
-        Rectangle compositeRectangle = renderingWholeMapForScreenCrop || minimapNeedsRefresh ?
-            new Rectangle(0, 0, mapRenderTarget.Width, mapRenderTarget.Height) :
-            mapRenderSourceRectangle;
+        var compositeRectangle = renderingWholeMapForScreenCrop || minimapNeedsRefresh ? compositeRenderTarget.Bounds : mapRenderSourceRectangle;
 
-        Renderer.PushRenderTarget(compositeRenderTarget, new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, depthRenderStencilState, null, null));
-
-        GraphicsDevice.Clear(ClearOptions.Target | ClearOptions.DepthBuffer, Color.Black, 0f, 0);
-
-        DrawMapLayers(compositeRectangle, compositeRectangle, BlendState.AlphaBlend, depthRenderStencilState);
-
+        Renderer.PushRenderTarget(compositeRenderTarget, mapLayerSpriteBatchSettings);
+        GraphicsDevice.Clear(Color.Black);
+        DrawMapLayers(compositeRectangle, compositeRectangle);
         Renderer.PopRenderTarget();
 
-        // Last, draw the composite render target directly to the screen.
-
-        Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, null, null, null));
-
-        Renderer.DrawTexture(compositeRenderTarget,
-            mapRenderSourceRectangle,
-            mapRenderDestinationRectangle,
-            Color.White);
-
+        Renderer.PushSettings(mapLayerSpriteBatchSettings);
+        Renderer.DrawTexture(compositeRenderTarget, mapRenderSourceRectangle, mapRenderDestinationRectangle, Color.White);
         Renderer.PopSettings();
     }
 
     /// <summary>
-    /// Draws the given part of the map and its transparency layers to the current render target.
+    /// Draws the map with optional alpha lighting, then switches to alpha blending for the overlays.
     /// </summary>
-    private void DrawMapLayers(Rectangle sourceRectangle, Rectangle destinationRectangle, BlendState mapBlendState, DepthStencilState depthStencilState)
+    private void DrawMapLayers(Rectangle sourceRectangle, Rectangle destinationRectangle)
     {
-        // Rendering alpha images is a relatively expensive operation. Only do it if necessary.
         if (IsRenderFlagEnabled(RenderObjectFlags.AlphaLights) && alphaImagesToRender.Count > 0)
         {
-            // Accumulate the alpha lights, then combine them with the map in the current render target.
-            bool useAlphaChannel = alphaRenderTarget.Format == SurfaceFormat.Alpha8;
-
-            const int NeutralAlphaLight = 127;
-
-            Renderer.PushRenderTarget(alphaRenderTarget,
-                new SpriteBatchSettings(SpriteSortMode.Deferred, alphaLightBlendState, SamplerState.PointClamp, null, null, alphaImageToAlphaMapEffect));
-            GraphicsDevice.Clear(useAlphaChannel ? new Color(0, 0, 0, NeutralAlphaLight) : new Color(NeutralAlphaLight, 0, 0, 0));
-
-            for (int i = 0; i < alphaImagesToRender.Count; i++)
-            {
-                var alphaShape = alphaImagesToRender[i].AlphaImage;
-                int frameCount = alphaShape.GetFrameCount();
-
-                if (frameCount <= 0)
-                    continue;
-
-                int frame = 0;
-
-                if (frameCount > 1)
-                {
-                    if (alphaImagesToRender[i].OwnerObject is TechnoBase ownerTechno)
-                        frame = ownerTechno.Facing / ((Constants.FacingMax + 1) / frameCount);
-                }
-
-                var alphaTexture = alphaShape.GetFrame(frame);
-                if (alphaTexture == null)
-                    continue;
-
-                var pixelPoint = EditorState.Is2DMode ? CellMath.CellCenterPointFromCellCoords(alphaImagesToRender[i].Point, Map) :
-                    CellMath.CellCenterPointFromCellCoords_3D(alphaImagesToRender[i].Point, Map);
-                var alphaDrawRectangle = new Rectangle(pixelPoint.X - alphaTexture.ShapeWidth / 2 + alphaTexture.OffsetX,
-                    pixelPoint.Y - alphaTexture.ShapeHeight / 2 + alphaTexture.OffsetY, alphaTexture.Texture.Width, alphaTexture.Texture.Height);
-
-                Renderer.DrawTexture(alphaTexture.Texture, alphaDrawRectangle, Color.White);
-            }
-
-            Renderer.PopRenderTarget();
+            DrawAlphaLightMap();
 
             alphaMapDrawEffect.Parameters["RenderSurface"].SetValue(mapRenderTarget);
-            Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.PointClamp, null, null, alphaMapDrawEffect));
+            var settings = new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.Opaque, SamplerState.PointClamp, null, null, alphaMapDrawEffect);
+
+            Renderer.ChangeSettings(settings);
             Renderer.DrawTexture(alphaRenderTarget, sourceRectangle, destinationRectangle, Color.White);
-            Renderer.PopSettings();
         }
         else
         {
-            Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, mapBlendState, SamplerState.PointClamp, depthStencilState, null, null));
             Renderer.DrawTexture(mapRenderTarget, sourceRectangle, destinationRectangle, Color.White);
-            Renderer.PopSettings();
         }
 
-        // Then draw transparency layers.
+        Renderer.ChangeSettings(mapLayerSpriteBatchSettings);
+        Renderer.DrawTexture(transparencyRenderTarget, sourceRectangle, destinationRectangle, Color.White);
+        Renderer.DrawTexture(transparencyPerFrameRenderTarget, sourceRectangle, destinationRectangle, Color.White);
+    }
 
-        Renderer.PushSettings(new SpriteBatchSettings(SpriteSortMode.Deferred, BlendState.AlphaBlend, SamplerState.PointClamp, depthStencilState, null, null));
+    private void DrawAlphaLightMap()
+    {
+        const int NeutralAlphaLight = 127;
+        bool useAlphaChannel = alphaRenderTarget.Format == SurfaceFormat.Alpha8;
+        var settings = new SpriteBatchSettings(SpriteSortMode.Deferred, alphaLightBlendState, SamplerState.PointClamp, null, null, alphaImageToAlphaMapEffect);
 
-        Renderer.DrawTexture(transparencyRenderTarget,
-            sourceRectangle,
-            destinationRectangle,
-            Color.White);
+        Renderer.PushRenderTarget(alphaRenderTarget, settings);
+        GraphicsDevice.Clear(useAlphaChannel ? new Color(0, 0, 0, NeutralAlphaLight) : new Color(NeutralAlphaLight, 0, 0, 0));
 
-        Renderer.DrawTexture(transparencyPerFrameRenderTarget,
-            sourceRectangle,
-            destinationRectangle,
-            Color.White);
+        foreach (var image in alphaImagesToRender)
+        {
+            int frameCount = image.AlphaImage.GetFrameCount();
+            if (frameCount <= 0)
+                continue;
 
-        Renderer.PopSettings();
+            int frame = 0;
+
+            if (frameCount > 1 && image.OwnerObject is TechnoBase ownerTechno)
+                frame = ownerTechno.Facing / ((Constants.FacingMax + 1) / frameCount);
+
+            var alphaTexture = image.AlphaImage.GetFrame(frame);
+            if (alphaTexture == null)
+                continue;
+
+            var pixelPoint = EditorState.Is2DMode ? CellMath.CellCenterPointFromCellCoords(image.Point, Map) :
+                CellMath.CellCenterPointFromCellCoords_3D(image.Point, Map);
+            var alphaDrawRectangle = new Rectangle(pixelPoint.X - alphaTexture.ShapeWidth / 2 + alphaTexture.OffsetX,
+                pixelPoint.Y - alphaTexture.ShapeHeight / 2 + alphaTexture.OffsetY, alphaTexture.Texture.Width, alphaTexture.Texture.Height);
+
+            Renderer.DrawTexture(alphaTexture.Texture, alphaDrawRectangle, Color.White);
+        }
+
+        Renderer.PopRenderTarget();
     }
 
     public void AddPreviewToMap(MegamapRenderOptions megamapRenderOptions)
