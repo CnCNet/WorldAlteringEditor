@@ -27,7 +27,7 @@ public sealed class ConnectedTileConnectionFinder
         this.type = type;
         this.getTerrain = getTerrain;
 
-        foreach (ConnectedTile tile in type.AnchorTiles)
+        foreach (ConnectedTile tile in type.AnchorTiles.Concat(type.OccupancyOnlyTiles))
         {
             var tileSet = theater.TileSets.Find(tileSet => tileSet.SetName == tile.TileSetName && tileSet.AllowToPlace)
                 ?? throw new INIConfigException($"Tile Set {tile.TileSetName} not found for connected tiles.");
@@ -39,7 +39,11 @@ public sealed class ConnectedTileConnectionFinder
 
                 int tileIndex = tileSet.StartTileIndex + indexInSet;
                 ITileImage image = getTileImage(tileIndex);
-                tiles[tileIndex] = (tile, image);
+
+                // Several terrain types may share one graphic. Match the first probe's
+                // definition when resolving a click inside that graphic.
+                if (!type.OccupancyOnlyTiles.Contains(tile))
+                    tiles.TryAdd(tileIndex, (tile, image));
 
                 foreach (TileConnectionPoint point in tile.ConnectionPoints)
                 {
@@ -148,7 +152,8 @@ public sealed class ConnectedTileConnectionFinder
         ConnectedTileAnchor? viaTransition = null;
         foreach (ConnectedTileAnchor anchor in FindConnections(cell))
         {
-            if ((anchor.ConnectionPoint.ConnectionMask & directionMask) == 0 || !IsOpen(anchor))
+            if (type.OccupancyOnlyTiles.Contains(anchor.Tile) ||
+                (anchor.ConnectionPoint.ConnectionMask & directionMask) == 0 || !IsOpen(anchor))
                 continue;
 
             if (anchor.ConnectionPoint.TypeName == type.IniName)
@@ -234,10 +239,23 @@ public sealed class ConnectedTileConnectionFinder
                 if (anchor.Tile == other.Tile && anchor.Location == other.Location)
                     continue;
 
-                if (anchor.BaseLevel == other.BaseLevel &&
-                    ConnectedTilePlanner.ConnectionPointsMeet(cell, point, neighbor, other.ConnectionPoint))
-                {
+                if (anchor.BaseLevel != other.BaseLevel)
+                    continue;
+
+                if (ConnectedTilePlanner.ConnectionPointsMeet(cell, point, neighbor, other.ConnectionPoint))
                     return false;
+
+                if (!anchor.Tile.IsJunction)
+                    continue;
+
+                // A matching branch of another type occupies the same physical edge.
+                foreach (TileConnectionPoint alternate in anchor.Tile.ConnectionPoints)
+                {
+                    if (point.SharesEdgeWith(alternate) &&
+                        ConnectedTilePlanner.ConnectionPointsMeet(cell, alternate, neighbor, other.ConnectionPoint))
+                    {
+                        return false;
+                    }
                 }
             }
         }

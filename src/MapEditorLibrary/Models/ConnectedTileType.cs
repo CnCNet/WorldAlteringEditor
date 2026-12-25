@@ -55,6 +55,10 @@ public readonly struct TileConnectionPoint
     /// Whether the connection point faces "backwards" or "forwards"
     /// </summary>
     public ConnectedTileSide Side { get; init; }
+
+    internal bool SharesEdgeWith(TileConnectionPoint other) =>
+        TypeName != other.TypeName && CoordinateOffset == other.CoordinateOffset &&
+        Side == other.Side && ConnectionMask != 0 && ConnectionMask == other.ConnectionMask;
 }
 
 public class ConnectedTile
@@ -401,6 +405,7 @@ public class ConnectedTile
 public class ConnectedTileType
 {
     private readonly List<ConnectedTile> relatedTiles = new();
+    private readonly HashSet<ConnectedTile> occupancyOnlyTiles = new();
     private readonly List<ConnectedTile> transitions = new();
     private readonly Dictionary<string, ConnectedTileType> transitionTypes = new();
 
@@ -514,10 +519,34 @@ public class ConnectedTileType
             reachable.Add(type.IniName);
             type.relatedTiles.AddRange(tiles.Where(tile => tile.TypeName != type.IniName &&
                 tile.ConnectionPoints.Any(point => reachable.Contains(point.TypeName))));
+
+            // A junction can accept multiple terrain types on one edge. Include the other
+            // types when checking for occupants, without making them available to draw.
+            var sharedTypes = new HashSet<string>();
+            foreach (ConnectedTile junction in type.AnchorTiles.Where(tile => tile.IsJunction))
+            {
+                foreach (TileConnectionPoint point in junction.ConnectionPoints)
+                {
+                    if (reachable.Contains(point.TypeName))
+                        continue;
+
+                    if (junction.ConnectionPoints.Any(other => reachable.Contains(other.TypeName) && point.SharesEdgeWith(other)))
+                        sharedTypes.Add(point.TypeName);
+                }
+            }
+
+            type.occupancyOnlyTiles.Clear();
+            if (sharedTypes.Count > 0)
+            {
+                type.occupancyOnlyTiles.UnionWith(tiles.Where(tile =>
+                    tile.ConnectionPoints.Any(point => sharedTypes.Contains(point.TypeName))));
+                type.occupancyOnlyTiles.ExceptWith(type.AnchorTiles);
+            }
         }
     }
 
     internal IEnumerable<ConnectedTile> AnchorTiles => Tiles.Concat(relatedTiles);
+    internal IReadOnlySet<ConnectedTile> OccupancyOnlyTiles => occupancyOnlyTiles;
     internal IReadOnlyList<ConnectedTile> Transitions => transitions;
     internal ConnectedTileType GetTransitionType(string name) => transitionTypes.GetValueOrDefault(name);
 }
