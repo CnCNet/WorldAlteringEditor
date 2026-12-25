@@ -729,8 +729,14 @@ class UIManager : XNAControl, IWindowParentControl
         var selectedControl = WindowManager.SelectedControl;
         if (selectedControl is XNATextBox || selectedControl is XNAListBox { AllowKeyboardInput: true, AllowCharacterInput: true })
         {
-            // Ctrl and Alt are typically used for hotkeys, so don't allow a text box or list box capture them.
-            if (!Keyboard.IsCtrlHeldDown() && !Keyboard.IsAltHeldDown())
+            bool ctrlHeld = Keyboard.IsCtrlHeldDown();
+            bool altHeld = Keyboard.IsAltHeldDown();
+
+            if (!ctrlHeld && !altHeld)
+                return;
+
+            // Let XNATextBox handle its editing shortcuts before checking map commands.
+            if (selectedControl is XNATextBox && ctrlHeld && !altHeld && !Keyboard.IsShiftHeldDown() && e.PressedKey is Keys.A or Keys.C or Keys.V or Keys.X)
                 return;
         }
 
