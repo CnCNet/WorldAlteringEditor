@@ -1,6 +1,8 @@
 ﻿using MapEditorLibrary;
 using MapEditorLibrary.Configuration;
+using MapEditorLibrary.Misc;
 using MapEditorLibrary.Models;
+using Rampastring.Tools;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
 using System;
@@ -240,7 +242,18 @@ public class EditorControlsPanel : INItializableWindow
 
         foreach (string config in theater.TerrainBrushConfigs)
         {
-            var brush = TerrainBrush.FromString(config, theaterGraphics);
+            TerrainBrush brush;
+
+            try
+            {
+                brush = TerrainBrush.FromString(config, theaterGraphics);
+            }
+            catch (INIConfigException ex)
+            {
+                Logger.Log("Failed to create TerrainBrush from config: " + config + ". Error message: " + ex.Message);
+                continue;
+            }
+
             if (brush.TileSet.NonMarbleMadness > -1 || !brush.TileSet.AllowToPlace)
                 continue;
 
