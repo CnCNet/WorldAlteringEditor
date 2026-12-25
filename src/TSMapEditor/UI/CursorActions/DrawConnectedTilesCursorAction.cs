@@ -145,6 +145,15 @@ public class DrawConnectedTilesCursorAction : CursorAction
         Vector2 ToView(Point2D cell) =>
             (getCellCenterPoint(cell, Map) - cameraTopLeftPoint).ScaleBy(CursorActionTarget.Camera.ZoomLevel).ToXNAVector();
 
+        if (!closed && !endAnchor.HasValue)
+        {
+            foreach (Point2D cell in connectionFinder.FindOpenJunctionCells(cellCoords))
+            {
+                if (cell != cellCoords && cell != startAnchor?.Coordinates && Map.GetTile(cell) != null)
+                    Renderer.DrawCircle(ToView(cell), Constants.CellSizeY * 0.2f, Color.LimeGreen, 8, 2);
+            }
+        }
+
         if (pointingAtConnection)
             Renderer.DrawCircle(ToView(cellCoords), Constants.CellSizeY * 0.25f, Color.LimeGreen, 8, 3);
 

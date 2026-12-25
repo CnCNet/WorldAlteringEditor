@@ -15,6 +15,7 @@ public sealed class ConnectedTileConnectionFinder
     private readonly record struct Probe(ConnectedTile Tile, int PointIndex, ITileImage Image);
 
     private readonly Dictionary<(Point2D Offset, int TileIndex, byte SubTileIndex), List<Probe>> probes = new();
+    private readonly Dictionary<int, (ConnectedTile Tile, ITileImage Image)> junctions = new();
     private readonly HashSet<int> tileIndices = new();
     private readonly Point2D[] probeOffsets;
     private readonly Func<Point2D, TerrainCell?> getTerrain;
@@ -37,6 +38,9 @@ public sealed class ConnectedTileConnectionFinder
                 int tileIndex = tileSet.StartTileIndex + indexInSet;
                 ITileImage image = getTileImage(tileIndex);
                 tileIndices.Add(tileIndex);
+
+                if (tile.IsJunction)
+                    junctions[tileIndex] = (tile, image);
 
                 foreach (TileConnectionPoint point in tile.ConnectionPoints)
                 {
@@ -82,6 +86,28 @@ public sealed class ConnectedTileConnectionFinder
     }
 
     public bool ContainsTile(int tileIndex) => tileIndices.Contains(tileIndex);
+
+    /// <summary>
+    /// Finds the cells that can be clicked to connect to the junction under the cursor.
+    /// </summary>
+    public IEnumerable<Point2D> FindOpenJunctionCells(Point2D cell)
+    {
+        if (getTerrain(cell) is not TerrainCell terrain || !junctions.TryGetValue(terrain.TileIndex, out var junction))
+            yield break;
+
+        Point2D location = cell - junction.Image.GetSubTileCoordOffset(terrain.SubTileIndex).Value;
+        foreach (TileConnectionPoint point in junction.Tile.ConnectionPoints)
+        {
+            // Use the same hit test as a click. This skips overwritten points and
+            // shows just one marker when several branches share a cell.
+            Point2D coordinates = location + point.CoordinateOffset;
+            if (FindOpenConnection(coordinates) is ConnectedTileAnchor anchor &&
+                anchor.Tile == junction.Tile && anchor.Location == location && anchor.ConnectionPointIndex == point.Index)
+            {
+                yield return coordinates;
+            }
+        }
+    }
 
     public ConnectedTileAnchor? FindOpenConnection(Point2D cell, byte directionMask = byte.MaxValue)
     {
@@ -149,7 +175,11 @@ public sealed class ConnectedTileConnectionFinder
             Point2D neighbor = cell + Helpers.VisualDirectionToPoint((Direction)i);
             foreach (ConnectedTileAnchor other in FindConnections(neighbor))
             {
-                if (anchor.Location != other.Location && anchor.BaseLevel == other.BaseLevel &&
+                // Another piece can occupy the empty corner at a junction's origin.
+                if (anchor.Tile == other.Tile && anchor.Location == other.Location)
+                    continue;
+
+                if (anchor.BaseLevel == other.BaseLevel &&
                     ConnectedTilePlanner.ConnectionPointsMeet(cell, point, neighbor, other.ConnectionPoint))
                 {
                     return false;

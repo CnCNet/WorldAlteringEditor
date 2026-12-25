@@ -150,9 +150,10 @@ public static class ConnectedTilePlanner
                 if (!HasUsableFoundation(tile))
                     continue;
 
-                if (tile.ConnectionPoints.Length == 2)
+                // Junctions can anchor a path, but only linear tiles and caps can be placed.
+                if (tile.IsLinear)
                     linearTileCount++;
-                else if (tile.ConnectionPoints.Length == 1)
+                else if (tile.IsEndingPiece)
                     endingTileCount++;
             }
 
@@ -167,9 +168,9 @@ public static class ConnectedTilePlanner
                 if (!HasUsableFoundation(tile))
                     continue;
 
-                if (tile.ConnectionPoints.Length == 2)
+                if (tile.IsLinear)
                     LinearTiles[linearTileIndex++] = new SearchTile(tile);
-                else if (tile.ConnectionPoints.Length == 1)
+                else if (tile.IsEndingPiece)
                     EndingTiles[endingTileIndex++] = new SearchTile(tile);
             }
         }
@@ -1061,7 +1062,7 @@ public static class ConnectedTilePlanner
 
     private static bool IsTurningTile(ConnectedTile tile)
     {
-        if (tile.ConnectionPoints.Length != 2)
+        if (!tile.IsLinear)
             return false;
 
         int oppositeMask = tile.ConnectionPoints[0].ConnectionMask &
