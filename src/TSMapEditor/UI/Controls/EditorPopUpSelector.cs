@@ -52,9 +52,9 @@ class EditorPopUpSelector : EditorPanel
         base.OnMouseLeave();
     }
 
-    public override void Draw(GameTime gameTime)
+    protected override void DrawPanel()
     {
-        DrawPanel();
+        base.DrawPanel();
 
         if (!string.IsNullOrWhiteSpace(Text))
         {
@@ -69,7 +69,5 @@ class EditorPopUpSelector : EditorPanel
                 new Vector2(TEXT_HORIZONTAL_MARGIN, textYPosition),
                 textColor);
         }
-
-        base.Draw(gameTime);
     }
 }
