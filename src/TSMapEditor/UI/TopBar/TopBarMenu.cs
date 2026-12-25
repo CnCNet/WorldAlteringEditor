@@ -219,6 +219,7 @@ class TopBarMenu : EditorPanel
 
         toolsContextMenu.AddItem(Translate(this, "Tools.TerrainGeneratorOptions", "Terrain Generator Options..."), () => windowController.TerrainGeneratorConfigWindow.Open(), null, null, null, () => KeyboardCommands.Instance.ConfigureTerrainGenerator.GetKeyDisplayString());
         toolsContextMenu.AddItem(Translate(this, "Tools.GenerateTerrain", "Generate Terrain"), () => EnterTerrainGenerator(), null, null, null, () => KeyboardCommands.Instance.GenerateTerrain.GetKeyDisplayString());
+        toolsContextMenu.AddItem(Translate(this, "Tools.Paint", "Paint..."), KeyboardCommands.Instance.Paint.DoTrigger, null, null, null, KeyboardCommands.Instance.Paint.GetKeyDisplayString);
         AddSpacing(toolsContextMenu);
         toolsContextMenu.AddItem(Translate(this, "Tools.ApplyINICode", "Apply INI Code..."), () => windowController.ApplyINICodeWindow.Open(), null, null, null);
         toolsContextMenu.AddItem(Translate(this, "Tools.RunScript", "Run Script..."), () => windowController.RunScriptWindow.Open(), null, null, null, null);
@@ -294,6 +295,7 @@ class TopBarMenu : EditorPanel
         KeyboardCommands.Instance.ConfigureCopiedObjects.Triggered += (s, e) => windowController.CopiedEntryTypesWindow.Open();
         KeyboardCommands.Instance.GenerateTerrain.Triggered += (s, e) => EnterTerrainGenerator();
         KeyboardCommands.Instance.ConfigureTerrainGenerator.Triggered += (s, e) => windowController.TerrainGeneratorConfigWindow.Open();
+        KeyboardCommands.Instance.Paint.Triggered += (s, e) => windowController.PaintingWindow.Open();
         KeyboardCommands.Instance.PlaceTunnel.Triggered += (s, e) => mapUI.EditorState.CursorAction = placeTubeCursorAction;
         KeyboardCommands.Instance.PlaceConnectedTile.Triggered += (s, e) => windowController.SelectConnectedTileWindow.Open();
         KeyboardCommands.Instance.RepeatConnectedTile.Triggered += (s, e) => RepeatLastConnectedTile();

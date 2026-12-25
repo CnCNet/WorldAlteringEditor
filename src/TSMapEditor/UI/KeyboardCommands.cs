@@ -48,6 +48,7 @@ public class KeyboardCommands
             ViewMegamap,
             GenerateTerrain,
             ConfigureTerrainGenerator,
+            Paint,
             PlaceTunnel,
             ToggleFullscreen,
             AdjustTileHeightUp,
@@ -155,6 +156,7 @@ public class KeyboardCommands
     public KeyboardCommand ViewMegamap { get; } = new KeyboardCommand("ViewMegamap", Translate("KeyboardCommands.ViewMegamap", "View Megamap"), new KeyboardCommandInput(Keys.F12, KeyboardModifiers.None));
     public KeyboardCommand GenerateTerrain { get; } = new KeyboardCommand("GenerateTerrain", Translate("KeyboardCommands.GenerateTerrain", "Generate Terrain"), new KeyboardCommandInput(Keys.G, KeyboardModifiers.Ctrl));
     public KeyboardCommand ConfigureTerrainGenerator { get; } = new KeyboardCommand("ConfigureTerrainGenerator", Translate("KeyboardCommands.ConfigureTerrainGenerator", "Configure Terrain Generator"), new KeyboardCommandInput(Keys.G, KeyboardModifiers.Alt));
+    public KeyboardCommand Paint { get; } = new KeyboardCommand(nameof(Paint), Translate("KeyboardCommands.Paint", "Paint"), new KeyboardCommandInput(Keys.P, KeyboardModifiers.Ctrl));
     public KeyboardCommand PlaceTunnel { get; } = new KeyboardCommand("PlaceTunnel", Translate("KeyboardCommands.PlaceTunnel", "Place Tunnel"), new KeyboardCommandInput(Keys.OemPeriod, KeyboardModifiers.None));
     public KeyboardCommand ToggleFullscreen { get; } = new KeyboardCommand("ToggleFullscreen", Translate("KeyboardCommands.ToggleFullScreen", "Toggle Full Screen"), new KeyboardCommandInput(Keys.F11, KeyboardModifiers.None));
     public KeyboardCommand AdjustTileHeightUp { get; } = new KeyboardCommand("AdjustTileHeightUp", Translate("KeyboardCommands.AdjustTileHeightUp", "Adjust Tile Height Up"), new KeyboardCommandInput(Keys.PageUp, KeyboardModifiers.None), forActionsOnly:true);

@@ -150,6 +150,10 @@ public class EditorControlsPanel : INItializableWindow
         if (btnDrawConnectedTiles != null)
             btnDrawConnectedTiles.LeftClick += (s, e) => windowController.SelectConnectedTileWindow.Open();
 
+        var btnPaint = FindChild<EditorButton>("btnPaint", true);
+        if (btnPaint != null)
+            btnPaint.LeftClick += (s, e) => KeyboardCommands.Instance.Paint.DoTrigger();
+
         KeyboardCommands.Instance.NextBrushSize.Triggered += NextBrushSize_Triggered;
         KeyboardCommands.Instance.PreviousBrushSize.Triggered += PreviousBrushSize_Triggered;
         KeyboardCommands.Instance.ToggleAutoLAT.Triggered += ToggleAutoLAT_Triggered;

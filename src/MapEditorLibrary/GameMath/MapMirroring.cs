@@ -114,6 +114,22 @@ public class MapMirroring
         return new Point2D((delta.X - delta.Y) / 2, (delta.X + delta.Y) / 2);
     }
 
+    /// <summary>
+    /// Returns the same representative coordinate for every mirrored copy of a cell.
+    /// </summary>
+    public Point2D GetFirstCell(Point2D cell, Point2D doubledMirroringPoint)
+    {
+        Point2D first = cell;
+        foreach (var transform in Transforms)
+        {
+            Point2D other = TransformCell(cell, doubledMirroringPoint, transform);
+            if (other.X < first.X || (other.X == first.X && other.Y < first.Y))
+                first = other;
+        }
+
+        return first;
+    }
+
     public static Point2D TransformCell(Point2D cell, Point2D doubledMirroringPoint, MirrorTransform transform)
     {
         Point2D doubledCell = TransformDoubledPosition(cell.ScaleBy(2), doubledMirroringPoint, transform);

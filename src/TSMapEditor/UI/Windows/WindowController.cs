@@ -56,6 +56,7 @@ public class WindowController : XNAWindowController
     public AboutWindow AboutWindow { get; private set; }
     public SelectBridgeWindow SelectBridgeWindow { get; private set; }
     public SelectConnectedTileWindow SelectConnectedTileWindow { get; private set; }
+    public PaintingWindow PaintingWindow { get; private set; }
     public QuickSearchWindow QuickSearchWindow { get; private set; }
 
     public WindowController(Rampastring.XNAUI.Windowing.IWindowParentControl windowParentControl) : base(windowParentControl)
@@ -195,6 +196,11 @@ public class WindowController : XNAWindowController
 
         SelectConnectedTileWindow = new SelectConnectedTileWindow(WindowParentControl.WindowManager, map);
         RegisterModalWindow(SelectConnectedTileWindow);
+
+        PaintingWindow = new PaintingWindow(WindowParentControl.WindowManager, TerrainGeneratorConfigWindow);
+        RegisterModalWindow(PaintingWindow);
+        PaintingWindow.ObjectSelected += (s, e) =>
+            editorState.CursorAction = new PaintGeneratedTerrainCursorAction(cursorActionTarget, PaintingWindow.SelectedObject);
 
         // Register Quick Search last so its panel appears above the other selectors.
         QuickSearchWindow = new QuickSearchWindow(WindowParentControl.WindowManager, map, editorSidebar, tileSelector, TerrainGeneratorConfigWindow,

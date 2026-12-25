@@ -389,19 +389,35 @@ public class TerrainGenerationMutation : Mutation
         : base(mutationTarget)
     {
         seed = DateTime.Now.Millisecond;
-        random = new Random();
         this.cells = cells;
         this.terrainGeneratorConfiguration = configuration;
         this.autoLATEnabled = autoLATEnabled;
     }
 
+    /// <summary>
+    /// Snapshots a freehand selection so later strokes cannot affect undo or redo.
+    /// Unlike rectangular generation, all footprints must fit inside the selection.
+    /// </summary>
+    public TerrainGenerationMutation(IMutationTarget mutationTarget, PaintedArea area, TerrainGeneratorConfiguration configuration, int seed,
+        MapMirroring mirroring = null)
+        : this(mutationTarget, area.Cells.OrderBy(cell => cell.Y).ThenBy(cell => cell.X).ToList(), configuration)
+    {
+        Point2D pivot = mirroring?.GetDoubledMirroringPoint(Map.Size) ?? default;
+        paintedCellSeeds = new Dictionary<Point2D, int>(cells.Count);
+        foreach (Point2D cell in cells)
+        {
+            Point2D source = mirroring?.GetFirstCell(cell, pivot) ?? cell;
+            paintedCellSeeds.Add(cell, HashCode.Combine(seed, source.X, source.Y));
+        }
+    }
+
     private readonly int seed;
+    private readonly Dictionary<Point2D, int> paintedCellSeeds;
     private readonly List<Point2D> cells;
     private readonly TerrainGeneratorConfiguration terrainGeneratorConfiguration;
     private readonly bool autoLATEnabled;
 
-    private HashSet<Point2D> occupiedCells = new HashSet<Point2D>();
-    private Random random;
+    private readonly HashSet<Point2D> occupiedCells = new HashSet<Point2D>();
 
     private List<OriginalCellTerrainData> undoData;
     private HashSet<Point2D> undoDataCellCoords;
@@ -412,6 +428,7 @@ public class TerrainGenerationMutation : Mutation
 
     private bool wasPerformedWithAutoLatOn;
 
+    public IReadOnlyCollection<Point2D> AffectedTerrainCells => undoDataCellCoords;
     public int TerrainCellWriteCount => terrainCellWriteCoords?.Count ?? 0;
     public int PlacedTerrainObjectCount => terrainObjectPlacement.Count;
     public int PlacedOverlayCount => placedOverlayCellCoords?.Count ?? 0;
@@ -460,7 +477,7 @@ public class TerrainGenerationMutation : Mutation
 
     public void Generate()
     {
-        random = new Random(seed);
+        var random = new Random(seed);
 
         undoData = new List<OriginalCellTerrainData>();
         undoDataCellCoords = new HashSet<Point2D>();
@@ -474,22 +491,35 @@ public class TerrainGenerationMutation : Mutation
         var overlayGroups = terrainGeneratorConfiguration.OverlayGroups;
         var smudgeGroups = terrainGeneratorConfiguration.SmudgeGroups;
 
+        // Adding a stroke should not reroll the previous one. Give each painted cell
+        // independent rolls per group, shared by mirrored copies of that cell.
+        int groupIndex = 0;
+
+        double NextChance(Point2D cell) => paintedCellSeeds == null ? random.NextDouble() :
+            (uint)HashCode.Combine(paintedCellSeeds[cell], groupIndex, 0) / (uint.MaxValue + 1.0);
+
+        int NextIndex(Point2D cell, int count) => paintedCellSeeds == null ? random.Next(count) :
+            (int)((uint)HashCode.Combine(paintedCellSeeds[cell], groupIndex, 1) % (uint)count);
+
         // Place terrain objects
         foreach (var terrainTypeGroup in terrainTypeGroups)
         {
+            groupIndex++;
+
             foreach (Point2D cellCoords in cells)
             {
-                // Don't place terrain objects on roads
+                // A preview can clear the cached image. Road detection must agree on subsequent runs.
                 var cell = Map.GetTile(cellCoords);
-                if (cell.MatchesLandType(LandType.Road))
+                var ground = Map.TheaterInstance.GetTile(cell.TileIndex).GetSubTile(cell.SubTileIndex);
+                if (ground.TmpImage.TerrainType == Helpers.LandTypeToInt(LandType.Road))
                     continue;
 
                 bool isOccupied = occupiedCells.Contains(cellCoords);
                 double chance = isOccupied ? terrainTypeGroup.OverlapChance : terrainTypeGroup.OpenChance;
 
-                if (random.NextDouble() < chance)
+                if (NextChance(cellCoords) < chance)
                 {
-                    int index = random.Next(0, terrainTypeGroup.TerrainTypes.Count);
+                    int index = NextIndex(cellCoords, terrainTypeGroup.TerrainTypes.Count);
                     var terrainType = terrainTypeGroup.TerrainTypes[index];
                     if (AllowTreeGroupOnCell(cellCoords, terrainType))
                         PlaceTreeGroupOnCell(cellCoords, terrainType);
@@ -500,13 +530,15 @@ public class TerrainGenerationMutation : Mutation
         // Place terrain
         foreach (var regularTileGroup in tileGroups)
         {
+            groupIndex++;
+
             foreach (Point2D cellCoords in cells)
             {
                 int indexInSet;
                 if (regularTileGroup.TileIndicesInSet == null || regularTileGroup.TileIndicesInSet.Count == 0)
-                    indexInSet = random.Next(0, regularTileGroup.TileSet.TilesInSet);
+                    indexInSet = NextIndex(cellCoords, regularTileGroup.TileSet.TilesInSet);
                 else
-                    indexInSet = regularTileGroup.TileIndicesInSet[random.Next(0, regularTileGroup.TileIndicesInSet.Count)];
+                    indexInSet = regularTileGroup.TileIndicesInSet[NextIndex(cellCoords, regularTileGroup.TileIndicesInSet.Count)];
                 int totalIndex = regularTileGroup.TileSet.StartTileIndex + indexInSet;
                 var tile = MutationTarget.Map.TheaterInstance.GetTile(totalIndex);
 
@@ -514,7 +546,7 @@ public class TerrainGenerationMutation : Mutation
                 if (IsPlacingTileOnOccupiedArea(cellCoords, tile))
                     chance = regularTileGroup.OverlapChance;
 
-                if (random.NextDouble() < chance)
+                if (NextChance(cellCoords) < chance)
                 {
                     if (!AllowPlacingTileOnCell(cellCoords, tile))
                         continue;
@@ -527,6 +559,8 @@ public class TerrainGenerationMutation : Mutation
         // Place overlay
         foreach (var overlayGroup in overlayGroups)
         {
+            groupIndex++;
+
             foreach (Point2D cellCoords in cells)
             {
                 double chance = overlayGroup.OpenChance;
@@ -556,13 +590,13 @@ public class TerrainGenerationMutation : Mutation
                 if (cell.Overlay != null && cell.Overlay.OverlayType != null)
                     continue;
 
-                if (random.NextDouble() < chance)
+                if (NextChance(cellCoords) < chance)
                 {
                     int frameIndex;
                     if (overlayGroup.FrameIndices != null && overlayGroup.FrameIndices.Count > 0)
-                        frameIndex = overlayGroup.FrameIndices[random.Next(overlayGroup.FrameIndices.Count)];
+                        frameIndex = overlayGroup.FrameIndices[NextIndex(cellCoords, overlayGroup.FrameIndices.Count)];
                     else
-                        frameIndex = random.Next(MutationTarget.Map.TheaterInstance.GetOverlayFrameCount(overlayGroup.OverlayType));
+                        frameIndex = NextIndex(cellCoords, MutationTarget.Map.TheaterInstance.GetOverlayFrameCount(overlayGroup.OverlayType));
 
                     placedOverlayCellCoords.Add(cellCoords);
                     cell.Overlay = new Overlay()
@@ -578,17 +612,19 @@ public class TerrainGenerationMutation : Mutation
         // Place smudges
         foreach (var smudgeGroup in smudgeGroups)
         {
+            groupIndex++;
+
             foreach (Point2D cellCoords in cells)
             {
                 bool isOccupied = occupiedCells.Contains(cellCoords);
                 double chance = isOccupied ? smudgeGroup.OverlapChance : smudgeGroup.OpenChance;
 
-                if (random.NextDouble() < chance)
+                if (NextChance(cellCoords) < chance)
                 {
-                    int index = random.Next(0, smudgeGroup.SmudgeTypes.Count);
+                    int index = NextIndex(cellCoords, smudgeGroup.SmudgeTypes.Count);
                     var smudgeType = smudgeGroup.SmudgeTypes[index];
                     var mapCell = MutationTarget.Map.GetTile(cellCoords);
-                    if (mapCell.Smudge != null)
+                    if (mapCell.Smudge != null || !SmudgeFits(cellCoords, smudgeType))
                         continue;
 
                     mapCell.Smudge = new Smudge() { SmudgeType = smudgeType, Position = cellCoords };
@@ -607,8 +643,34 @@ public class TerrainGenerationMutation : Mutation
         MutationTarget.InvalidateMap();
     }
 
+    private bool SmudgeFits(Point2D cell, SmudgeType smudge)
+    {
+        if (paintedCellSeeds == null)
+            return true;
+
+        for (int y = 0; y < smudge.Height; y++)
+        {
+            for (int x = 0; x < smudge.Width; x++)
+            {
+                if (!paintedCellSeeds.ContainsKey(cell + new Point2D(x, y)))
+                    return false;
+            }
+        }
+
+        return true;
+    }
+
     private void ApplyAutoLATOnArea()
     {
+        var latTileSet = terrainGeneratorConfiguration.TileGroups.Select(tg => tg.TileSet)
+            .FirstOrDefault(ts => Map.TheaterInstance.Theater.LATGrounds.Exists(lg => lg.GroundTileSet == ts));
+
+        if (paintedCellSeeds != null)
+        {
+            ApplyAutoLATForCells(latTileSet?.Index ?? -1, terrainCellWriteCoords, AddCellToUndoData);
+            return;
+        }
+
         int minY = cells.Select(p => p.Y).Aggregate((y1, y2) => Math.Min(y1, y2));
         int maxY = cells.Select(p => p.Y).Aggregate((y1, y2) => Math.Max(y1, y2));
         int minX = cells.Select(p => p.X).Aggregate((x1, x2) => Math.Min(x1, x2));
@@ -619,8 +681,6 @@ public class TerrainGenerationMutation : Mutation
         minX--;
         maxX++;
 
-        // Did we place a LAT ground?
-        var latTileSet = terrainGeneratorConfiguration.TileGroups.Select(tg => tg.TileSet).FirstOrDefault(ts => Map.TheaterInstance.Theater.LATGrounds.Exists(lg => lg.GroundTileSet == ts));
         if (latTileSet != null)
         {
             ApplyAutoLATForTileSetPlacement(latTileSet.Index, minX, minY, maxX, maxY, AddCellToUndoData);
@@ -676,7 +736,7 @@ public class TerrainGenerationMutation : Mutation
 
             var mapTile = MutationTarget.Map.GetTile(cellCoords + offset);
 
-            if (mapTile == null)
+            if (mapTile == null || (paintedCellSeeds != null && !paintedCellSeeds.ContainsKey(cellCoords + offset)))
                 return false;
 
             var tileSetId = MutationTarget.Map.TheaterInstance.GetTileSetId(mapTile.TileIndex);
@@ -729,6 +789,9 @@ public class TerrainGenerationMutation : Mutation
         foreach (var offset in treeGroup.ImpassableCells)
         {
             var otherCellCoords = cellCoords + offset;
+            if (paintedCellSeeds != null && !paintedCellSeeds.ContainsKey(otherCellCoords))
+                return false;
+
             var otherCell = MutationTarget.Map.GetTile(otherCellCoords);
             if (otherCell == null)
                 continue;

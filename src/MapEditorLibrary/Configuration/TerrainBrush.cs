@@ -54,16 +54,7 @@ public sealed class TerrainBrush
 
         return cell =>
         {
-            Point2D first = cell;
-            if (mirroring != null)
-            {
-                foreach (var transform in mirroring.Transforms)
-                {
-                    Point2D other = MapMirroring.TransformCell(cell, pivot, transform);
-                    if (other.X < first.X || (other.X == first.X && other.Y < first.Y))
-                        first = other;
-                }
-            }
+            Point2D first = mirroring?.GetFirstCell(cell, pivot) ?? cell;
 
             return tileIndices[(uint)HashCode.Combine(seed, first.X, first.Y) % (uint)tileIndices.Length];
         };
