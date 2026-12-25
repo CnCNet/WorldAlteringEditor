@@ -110,8 +110,8 @@ public class DrawConnectedTilesCursorAction : CursorAction
             text += pageUpDownText;
         text += exitText;
 
-        bool pointingAtConnection = FindHoveredConnection(cellCoords).HasValue;
-        if (pointingAtConnection)
+        ConnectedTileAnchor? hoveredConnection = FindHoveredConnection(cellCoords);
+        if (hoveredConnection.HasValue)
         {
             text += "\r\n\r\n" + (connectedTilePath.Count == 0
                 ? Translate("StartConnectionText", "Click to start from this connection point.")
@@ -154,8 +154,8 @@ public class DrawConnectedTilesCursorAction : CursorAction
             }
         }
 
-        if (pointingAtConnection)
-            Renderer.DrawCircle(ToView(cellCoords), Constants.CellSizeY * 0.25f, Color.LimeGreen, 8, 3);
+        if (hoveredConnection.HasValue)
+            Renderer.DrawCircle(ToView(hoveredConnection.Value.Coordinates), Constants.CellSizeY * 0.25f, Color.LimeGreen, 8, 3);
 
         for (int pathIndex = 0; pathIndex < previewPaths.Count; pathIndex++)
         {
@@ -323,7 +323,7 @@ public class DrawConnectedTilesCursorAction : CursorAction
         else
             endAnchor = anchor;
 
-        connectedTilePath.Add(cellCoords);
+        connectedTilePath.Add(anchor?.Coordinates ?? cellCoords);
         RedrawPreview();
     }
 
@@ -332,7 +332,11 @@ public class DrawConnectedTilesCursorAction : CursorAction
         if (closed || endAnchor.HasValue || (connectedTilePath.Count > 0 && cellCoords == connectedTilePath[0]))
             return null;
 
-        ConnectedTileAnchor? anchor = connectionFinder.FindOpenConnection(cellCoords);
+        ConnectedTileAnchor? anchor = connectionFinder.FindOpenConnection(cellCoords) ?? connectionFinder.FindTransitionConnection(cellCoords);
+
+        if (anchor.HasValue && (anchor.Value.Coordinates == startAnchor?.Coordinates || Map.GetTile(anchor.Value.Coordinates) == null))
+            return null;
+
         return anchor.HasValue && connectedTilePath.Count > 0 ? PreferConnectionToward(anchor.Value, connectedTilePath[^1]) : anchor;
     }
 

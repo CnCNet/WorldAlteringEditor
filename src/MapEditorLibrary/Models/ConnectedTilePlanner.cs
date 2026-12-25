@@ -140,39 +140,25 @@ public static class ConnectedTilePlanner
             Foundations = new HashSet<Point2D>[Tiles.Length];
             FoundationCounts = new int[Tiles.Length];
 
-            int linearTileCount = 0;
-            int endingTileCount = 0;
+            var linearTiles = new List<SearchTile>();
+            var endingTiles = new List<SearchTile>();
             for (int i = 0; i < Tiles.Length; i++)
             {
                 ConnectedTile tile = Tiles[i];
                 Foundations[i] = tile.Foundation;
                 FoundationCounts[i] = tile.Foundation?.Count ?? 0;
-                if (!HasUsableFoundation(tile))
+                if (!HasUsableFoundation(tile) || tile.IsTransition || tile.ConnectionPoints[0].TypeName != type.IniName)
                     continue;
 
-                // Junctions can anchor a path, but only linear tiles and caps can be placed.
+                // Junctions are manual. Transitions are considered only at existing anchors.
                 if (tile.IsLinear)
-                    linearTileCount++;
+                    linearTiles.Add(new SearchTile(tile));
                 else if (tile.IsEndingPiece)
-                    endingTileCount++;
+                    endingTiles.Add(new SearchTile(tile));
             }
 
-            LinearTiles = new SearchTile[linearTileCount];
-            EndingTiles = new SearchTile[endingTileCount];
-
-            int linearTileIndex = 0;
-            int endingTileIndex = 0;
-            for (int i = 0; i < Tiles.Length; i++)
-            {
-                ConnectedTile tile = Tiles[i];
-                if (!HasUsableFoundation(tile))
-                    continue;
-
-                if (tile.IsLinear)
-                    LinearTiles[linearTileIndex++] = new SearchTile(tile);
-                else if (tile.IsEndingPiece)
-                    EndingTiles[endingTileIndex++] = new SearchTile(tile);
-            }
+            LinearTiles = linearTiles.ToArray();
+            EndingTiles = endingTiles.ToArray();
         }
 
         public ConnectedTile[] Tiles { get; }
@@ -232,6 +218,7 @@ public static class ConnectedTilePlanner
         public float GScore { get; private init; }
         public int Depth { get; private init; }
         public bool IsExisting { get; private init; }
+        private string SyntheticStartingType { get; init; }
         private ConnectedTileSide SyntheticStartingSide { get; init; }
         public byte StartingDirectionMask { get; init; } = byte.MaxValue;
 
@@ -253,6 +240,7 @@ public static class ConnectedTilePlanner
                 return new TileConnectionPoint
                 {
                     Index = -1,
+                    TypeName = SyntheticStartingType,
                     ConnectionMask = StartingDirectionMask,
                     CoordinateOffset = Point2D.Zero,
                     Side = SyntheticStartingSide,
@@ -266,13 +254,14 @@ public static class ConnectedTilePlanner
             ? Location
             : Location + Tile.ConnectionPoints[ExitPointIndex].CoordinateOffset;
 
-        public static SearchNode MakeSyntheticStart(Point2D location, ConnectedTileSide startingSide, byte connectionMask)
+        public static SearchNode MakeSyntheticStart(Point2D location, string typeName, ConnectedTileSide startingSide, byte connectionMask)
         {
             return new SearchNode
             {
                 Location = location,
                 EntryPointIndex = -1,
                 ExitPointIndex = -1,
+                SyntheticStartingType = typeName,
                 SyntheticStartingSide = startingSide,
                 StartingDirectionMask = connectionMask,
                 GScore = 0.0f,
@@ -371,9 +360,9 @@ public static class ConnectedTilePlanner
         vertices = vertices[..vertexCount];
 
         bool IsValidAnchor(ConnectedTileAnchor anchor, Point2D vertex) => !closed && anchor.Tile != null &&
-            type.Tiles.Contains(anchor.Tile) && HasUsableFoundation(anchor.Tile) &&
+            type.AnchorTiles.Contains(anchor.Tile) && HasUsableFoundation(anchor.Tile) &&
             anchor.ConnectionPointIndex >= 0 && anchor.ConnectionPointIndex < anchor.Tile.ConnectionPoints.Length &&
-            anchor.Coordinates == vertex;
+            anchor.Coordinates == vertex && CanAttach(type, anchor);
 
         if ((startAnchor.HasValue && !IsValidAnchor(startAnchor.Value, origin)) ||
             (endAnchor.HasValue && !IsValidAnchor(endAnchor.Value, vertices[^1])))
@@ -420,6 +409,14 @@ public static class ConnectedTilePlanner
         SearchTile[] linearTiles = searchTileCache.LinearTiles;
         SearchTile[] endingTiles = searchTileCache.EndingTiles;
 
+        List<SearchNode> endTransitions = null;
+        if (endAnchor is ConnectedTileAnchor end && end.ConnectionPoint.TypeName != type.IniName)
+        {
+            endTransitions = FindTransitionPaths(type, end, isCellValid);
+            if (endTransitions.Count == 0)
+                return ConnectedTilePlanResult.Failed(ConnectedTilePlanStatus.NoSolution, "No transition fits at the end of the path.");
+        }
+
         bool useStartingCap = useEndPieces && !closed && !startAnchor.HasValue;
         bool useEndingCap = useEndPieces && !closed && !endAnchor.HasValue;
         bool strict = useStartingCap || useEndingCap || closed || endAnchor.HasValue;
@@ -427,7 +424,12 @@ public static class ConnectedTilePlanner
         List<SearchNode> frontier;
         if (startAnchor is ConnectedTileAnchor existingStart)
         {
-            frontier = new List<SearchNode> { SearchNode.MakeExistingStart(existingStart) };
+            frontier = existingStart.ConnectionPoint.TypeName == type.IniName
+                ? new List<SearchNode> { SearchNode.MakeExistingStart(existingStart) }
+                : FindTransitionPaths(type, existingStart, isCellValid);
+
+            if (frontier.Count == 0)
+                return ConnectedTilePlanResult.Failed(ConnectedTilePlanStatus.NoSolution, "No transition fits at the start of the path.");
         }
         else if (useStartingCap)
         {
@@ -445,15 +447,15 @@ public static class ConnectedTilePlanner
             var oppositeSide = startingSide == ConnectedTileSide.Front ? ConnectedTileSide.Back : ConnectedTileSide.Front;
             frontier = new List<SearchNode>
             {
-                SearchNode.MakeSyntheticStart(vertices[0], startingSide, mask),
-                SearchNode.MakeSyntheticStart(vertices[0], oppositeSide, (byte)~mask)
+                SearchNode.MakeSyntheticStart(vertices[0], type.IniName, startingSide, mask),
+                SearchNode.MakeSyntheticStart(vertices[0], type.IniName, oppositeSide, (byte)~mask)
             };
         }
         else
         {
             frontier = new List<SearchNode>
             {
-                SearchNode.MakeSyntheticStart(vertices[0], startingSide, startingDirectionMask ?? byte.MaxValue)
+                SearchNode.MakeSyntheticStart(vertices[0], type.IniName, startingSide, startingDirectionMask ?? byte.MaxValue)
             };
         }
 
@@ -499,6 +501,7 @@ public static class ConnectedTilePlanner
                 destination,
                 vertices[0],
                 linearTiles,
+                isLastSegment ? endTransitions : null,
                 endingTiles,
                 allowSideChangingTiles: !isFirstSegment || strict || startAnchor.HasValue,
                 goal,
@@ -554,7 +557,7 @@ public static class ConnectedTilePlanner
     private static SegmentSearchResult SearchSegment(
         PriorityQueue<SearchNode, (float Score, int ExtraPriority, long Sequence)> openSet,
         IReadOnlyList<SearchNode> seeds, Point2D destination,
-        Point2D origin, SearchTile[] linearTiles, SearchTile[] endingTiles,
+        Point2D origin, SearchTile[] linearTiles, List<SearchNode> endTransitions, SearchTile[] endingTiles,
         bool allowSideChangingTiles, SegmentGoal goal, int randomSeed, int exactResultLimit, bool strict,
         Func<Point2D, bool> isCellValid, ConnectedTileAnchor? endAnchor)
     {
@@ -587,6 +590,7 @@ public static class ConnectedTilePlanner
         float bestDistance = float.PositiveInfinity;
         int expandedNodeCount = 0;
         bool hitDepthLimit = false;
+        var nextNodes = new List<SearchNode>();
 
         while (openSet.Count > 0)
         {
@@ -649,94 +653,77 @@ public static class ConnectedTilePlanner
                 continue;
             }
 
-            bool queueLimitReached = false;
-            for (int tileIndex = 0; tileIndex < linearTiles.Length; tileIndex++)
+            nextNodes.Clear();
+            int remainingCapacity = maxQueuedNodes - openSet.Count;
+            if (endTransitions != null)
+                AddEndTransitions(nextNodes, currentNode, endTransitions, remainingCapacity, isCellValid);
+
+            AddLinearNodes(nextNodes, currentNode, linearTiles, remainingCapacity, isCellValid, allowSideChangingTiles);
+            foreach (SearchNode next in nextNodes)
             {
-                SearchTile searchTile = linearTiles[tileIndex];
-                ConnectedTile tile = searchTile.Tile;
-                if (!allowSideChangingTiles &&
-                    tile.ConnectionPoints[0].Side != tile.ConnectionPoints[1].Side)
-                    continue;
-
-                int remainingQueueCapacity = maxQueuedNodes - openSet.Count;
-                if (remainingQueueCapacity <= 0)
-                {
-                    queueLimitReached = true;
-                    break;
-                }
-
-                int generatedNodeCount = EnqueueNextLinearNodes(
-                    openSet, currentNode, searchTile, destination, randomSeed,
-                    remainingQueueCapacity, isCellValid, ref sequence);
-
-                if (generatedNodeCount >= remainingQueueCapacity)
-                {
-                    queueLimitReached = true;
-                    break;
-                }
+                openSet.Enqueue(next, (GetNodePriorityScore(next, destination, randomSeed),
+                    next.Tile.ExtraPriority, sequence++));
             }
 
-            if (queueLimitReached)
-            {
+            if (nextNodes.Count >= remainingCapacity)
                 result.SearchWasLimited = true;
-                continue;
-            }
         }
 
         if (hitDepthLimit)
             result.SearchWasLimited = true;
 
-        if (result.BestNode == null && seeds.Count > 0)
-            result.BestNode = seeds[0];
-
         return result;
     }
 
-    private static int EnqueueNextLinearNodes(
-        PriorityQueue<SearchNode, (float Score, int ExtraPriority, long Sequence)> openSet,
-        SearchNode currentNode, SearchTile searchTile, Point2D destination, int randomSeed,
-        int maxNodeCount, Func<Point2D, bool> isCellValid, ref long sequence)
+    private static void AddLinearNodes(List<SearchNode> nodes, SearchNode currentNode, SearchTile[] tiles,
+        int limit, Func<Point2D, bool> isCellValid, bool allowSideChangingTiles = true)
     {
-        int generatedNodeCount = 0;
-        ConnectedTile tile = searchTile.Tile;
+        if (nodes.Count >= limit)
+            return;
+
         TileConnectionPoint currentExitPoint = currentNode.ExitPoint;
         Point2D currentExitCoordinates = currentNode.ExitCoordinates;
 
-        for (int entryIndex = 0; entryIndex < tile.ConnectionPoints.Length; entryIndex++)
+        foreach (SearchTile searchTile in tiles)
         {
-            TileConnectionPoint entryPoint = tile.ConnectionPoints[entryIndex];
-            if (!CanEnterTile(currentNode, tile, entryPoint))
+            ConnectedTile tile = searchTile.Tile;
+            if (!allowSideChangingTiles && tile.ConnectionPoints[0].Side != tile.ConnectionPoints[1].Side)
                 continue;
 
-            byte directionMask = (byte)(entryPoint.ReversedConnectionMask & currentExitPoint.ConnectionMask);
-            for (int directionIndex = 0; directionIndex < (int)Direction.Count; directionIndex++)
+            foreach (TileConnectionPoint entryPoint in tile.ConnectionPoints)
             {
-                if ((directionMask & (byte)(0b10000000 >> directionIndex)) == 0)
+                if (!CanEnterTile(currentNode, tile, entryPoint))
                     continue;
 
-                Direction direction = (Direction)directionIndex;
-                Point2D placementOffset = Helpers.VisualDirectionToPoint(direction) - entryPoint.CoordinateOffset;
-                Point2D placementLocation = currentExitCoordinates + placementOffset;
+                byte directionMask = (byte)(entryPoint.ReversedConnectionMask & currentExitPoint.ConnectionMask);
+                for (int directionIndex = 0; directionIndex < (int)Direction.Count; directionIndex++)
+                {
+                    if ((directionMask & (0b10000000 >> directionIndex)) == 0)
+                        continue;
 
-                if (!CanPlaceFoundation(currentNode, searchTile, placementLocation, isCellValid))
-                    continue;
+                    Point2D offset = Helpers.VisualDirectionToPoint((Direction)directionIndex) - entryPoint.CoordinateOffset;
+                    var next = TryPlaceLinearTile(currentNode, searchTile, entryPoint.Index, currentExitCoordinates + offset, isCellValid);
+                    if (next == null)
+                        continue;
 
-                TileConnectionPoint exitPoint = tile.ConnectionPoints[entryIndex == 0 ? 1 : 0];
-                Point2D exitCoordinates = placementLocation + exitPoint.CoordinateOffset;
-                float gScore = currentNode.GScore + Distance(currentExitCoordinates, exitCoordinates);
-
-                generatedNodeCount++;
-                var nextNode = new SearchNode(currentNode, searchTile, placementLocation,
-                    entryIndex, entryIndex == 0 ? 1 : 0, gScore);
-                openSet.Enqueue(nextNode, (GetNodePriorityScore(nextNode, destination, randomSeed),
-                    tile.ExtraPriority, sequence++));
-
-                if (generatedNodeCount >= maxNodeCount)
-                    return generatedNodeCount;
+                    nodes.Add(next);
+                    if (nodes.Count >= limit)
+                        return;
+                }
             }
         }
+    }
 
-        return generatedNodeCount;
+    private static SearchNode TryPlaceLinearTile(SearchNode parent, SearchTile tile, int entryIndex,
+        Point2D location, Func<Point2D, bool> isCellValid)
+    {
+        if (!CanPlaceFoundation(parent, tile, location, isCellValid))
+            return null;
+
+        int exitIndex = 1 - entryIndex;
+        Point2D exitCoordinates = location + tile.Tile.ConnectionPoints[exitIndex].CoordinateOffset;
+        float gScore = parent.GScore + Distance(parent.ExitCoordinates, exitCoordinates);
+        return new SearchNode(parent, tile, location, entryIndex, exitIndex, gScore);
     }
 
     private static List<SearchNode> MakeStartingEndingNodes(SearchTile[] endingTiles,
@@ -814,6 +801,66 @@ public static class ConnectedTilePlanner
         return GetStableNodeHash(candidate, randomSeed) < GetStableNodeHash(currentBest, randomSeed);
     }
 
+    internal static bool CanAttach(ConnectedTileType type, ConnectedTileAnchor anchor) =>
+        anchor.ConnectionPoint.TypeName == type.IniName || FindTransitionPaths(type, anchor, static _ => true).Count > 0;
+
+    /// <summary>
+    /// Search outwards from either existing endpoint. Prefer a direct transition.
+    /// If none fits, try one ordinary piece of the endpoint's type before changing type.
+    /// Only complete connections can seed or finish a path.
+    /// </summary>
+    private static List<SearchNode> FindTransitionPaths(ConnectedTileType type, ConnectedTileAnchor anchor,
+        Func<Point2D, bool> isCellValid)
+    {
+        var paths = new List<SearchNode>();
+        var source = type.GetTransitionType(anchor.ConnectionPoint.TypeName);
+        if (source == null || !HasUsableFoundation(anchor.Tile))
+            return paths;
+
+        var start = SearchNode.MakeExistingStart(anchor);
+        var transitions = type.Transitions.Where(HasUsableFoundation).Select(tile => new SearchTile(tile)).ToArray();
+        AddLinearNodes(paths, start, transitions, int.MaxValue, isCellValid);
+        if (paths.Count > 0)
+            return paths;
+
+        var extensions = new List<SearchNode>();
+        AddLinearNodes(extensions, start, GetSearchTileCache(source).LinearTiles, int.MaxValue, isCellValid);
+        foreach (SearchNode extension in extensions)
+            AddLinearNodes(paths, extension, transitions, int.MaxValue, isCellValid);
+
+        return paths;
+    }
+
+    private static void AddEndTransitions(List<SearchNode> nodes, SearchNode current, List<SearchNode> transitions,
+        int limit, Func<Point2D, bool> isCellValid)
+    {
+        foreach (SearchNode transition in transitions)
+        {
+            if (nodes.Count >= limit)
+                return;
+
+            if (current.Depth + transition.Depth > MaxPlacementCount ||
+                !ConnectionPointsMeet(current.ExitCoordinates, current.ExitPoint, transition.ExitCoordinates, transition.ExitPoint) ||
+                !CanEnterTile(current, transition.Tile, transition.ExitPoint))
+            {
+                continue;
+            }
+
+            // The end was planned from the anchor towards us. Append its pieces
+            // in reverse, checking their footprints against the path so far.
+            SearchNode terminal = current;
+            for (SearchNode piece = transition; !piece.IsExisting; piece = piece.Parent)
+            {
+                terminal = TryPlaceLinearTile(terminal, piece.SearchTile, piece.ExitPointIndex, piece.Location, isCellValid);
+                if (terminal == null)
+                    break;
+            }
+
+            if (terminal != null)
+                nodes.Add(terminal);
+        }
+    }
+
     private static bool CanEnterTile(SearchNode currentNode, ConnectedTile candidateTile,
         TileConnectionPoint candidateEntry)
     {
@@ -824,13 +871,17 @@ public static class ConnectedTilePlanner
         if (candidateEntry.Side != currentExitPoint.Side)
             return false;
 
-        if (currentNode.Tile != null && !ConnectionPointAllowsTile(candidateEntry, currentNode.Tile.Index))
+        if (currentNode.Tile != null && (candidateEntry.TypeName != currentExitPoint.TypeName ||
+            !ConnectionPointAllowsTile(candidateEntry, currentNode.Tile)))
+        {
             return false;
+        }
 
         // Existing two-point configurations apply RequiredTiles / ForbiddenTiles from the
-        // incoming candidate only. An existing anchor or starting cap also constrains the join.
-        if ((currentNode.IsExisting || currentNode.Tile?.IsEndingPiece == true) &&
-            !ConnectionPointAllowsTile(currentExitPoint, candidateTile.Index))
+        // incoming candidate only. Anchors, caps and transitions constrain both sides.
+        if (!ConnectionPointAllowsTile(currentExitPoint, candidateTile) &&
+            (currentNode.IsExisting || currentNode.Tile?.IsEndingPiece == true ||
+             currentNode.Tile?.IsTransition == true || candidateTile.IsTransition))
         {
             return false;
         }
@@ -851,22 +902,22 @@ public static class ConnectedTilePlanner
         TileConnectionPoint finalExit = finalNode.ExitPoint;
         TileConnectionPoint firstEntry = firstNode.Tile.ConnectionPoints[firstNode.EntryPointIndex];
 
-        return ConnectionPointAllowsTile(firstEntry, finalNode.Tile.Index) &&
+        return ConnectionPointAllowsTile(firstEntry, finalNode.Tile) &&
             ConnectionPointsMeet(finalNode.ExitCoordinates, finalExit, firstNode.Location + firstEntry.CoordinateOffset, firstEntry);
     }
 
     private static bool CanJoinExistingConnection(SearchNode node, ConnectedTileAnchor anchor)
     {
         return node.Tile != null && !node.IsExisting &&
-            ConnectionPointAllowsTile(node.ExitPoint, anchor.Tile.Index) &&
-            ConnectionPointAllowsTile(anchor.ConnectionPoint, node.Tile.Index) &&
+            ConnectionPointAllowsTile(node.ExitPoint, anchor.Tile) &&
+            ConnectionPointAllowsTile(anchor.ConnectionPoint, node.Tile) &&
             ConnectionPointsMeet(node.ExitCoordinates, node.ExitPoint, anchor.Coordinates, anchor.ConnectionPoint);
     }
 
     internal static bool ConnectionPointsMeet(Point2D exitCoordinates, TileConnectionPoint exitPoint,
         Point2D entryCoordinates, TileConnectionPoint entryPoint)
     {
-        if (exitPoint.Side != entryPoint.Side)
+        if (exitPoint.TypeName != entryPoint.TypeName || exitPoint.Side != entryPoint.Side)
             return false;
 
         Point2D delta = entryCoordinates - exitCoordinates;
@@ -885,29 +936,14 @@ public static class ConnectedTilePlanner
         return false;
     }
 
-    private static bool ConnectionPointAllowsTile(TileConnectionPoint point, int tileIndex)
+    private static bool ConnectionPointAllowsTile(TileConnectionPoint point, ConnectedTile tile)
     {
+        // Numeric tile IDs are local to the type named by the point.
         if (point.RequiredTiles?.Length > 0)
-        {
-            for (int i = 0; i < point.RequiredTiles.Length; i++)
-            {
-                if (point.RequiredTiles[i] == tileIndex)
-                    return true;
-            }
+            return point.TypeName == tile.TypeName && Array.IndexOf(point.RequiredTiles, tile.Index) >= 0;
 
-            return false;
-        }
-
-        if (point.ForbiddenTiles == null)
-            return true;
-
-        for (int i = 0; i < point.ForbiddenTiles.Length; i++)
-        {
-            if (point.ForbiddenTiles[i] == tileIndex)
-                return false;
-        }
-
-        return true;
+        return !(point.ForbiddenTiles?.Length > 0) || point.TypeName != tile.TypeName ||
+            Array.IndexOf(point.ForbiddenTiles, tile.Index) < 0;
     }
 
     private static bool CanPlaceFoundation(SearchNode parent, SearchTile searchTile,
@@ -967,7 +1003,9 @@ public static class ConnectedTilePlanner
         for (int nodeIndex = 0; nodeIndex < nodes.Count; nodeIndex++)
         {
             SearchNode node = nodes[nodeIndex];
-            SearchNode backedUpNode = node.Parent ?? node;
+            // Keep the entire connection to the existing start when a waypoint
+            // lands on the transition. Its parent can still be the other type.
+            SearchNode backedUpNode = node.Tile?.IsTransition == true ? node : node.Parent ?? node;
             if (!backedUpNodes.Contains(backedUpNode))
                 backedUpNodes.Add(backedUpNode);
         }
@@ -1080,13 +1118,12 @@ public static class ConnectedTilePlanner
             return 0.0f;
 
         float weightedUses = 0.0f;
-        int tileIndex = node.Tile.Index;
         int depth = 1;
         SearchNode current = node.Parent;
 
         while (current != null && depth <= ancestorWindow)
         {
-            if (current.Tile?.Index == tileIndex)
+            if (current.Tile == node.Tile)
             {
                 float recencyWeight = (ancestorWindow - depth + 1) / (float)ancestorWindow;
                 weightedUses += recencyWeight;

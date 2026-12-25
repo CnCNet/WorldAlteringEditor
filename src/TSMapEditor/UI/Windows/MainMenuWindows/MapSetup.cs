@@ -282,5 +282,7 @@ public class MapSetup
                 }
             }
         }
+
+        ConnectedTileType.LinkTypes(LoadedMap.EditorConfig.ConnectedTileTypes, LoadedMap.LoadedTheaterName);
     }
 }

@@ -21,6 +21,11 @@ public readonly struct TileConnectionPoint
     public int Index { get; init; }
 
     /// <summary>
+    /// INI name of the connected tile type that can attach to this point.
+    /// </summary>
+    public string TypeName { get; init; }
+
+    /// <summary>
     /// Offset of this connection point relative to the tile's (0,0) point
     /// </summary>
     public Point2D CoordinateOffset { get; init; }
@@ -57,6 +62,7 @@ public class ConnectedTile
     public ConnectedTile(IniSection iniSection, int index)
     {
         Index = index;
+        TypeName = iniSection.SectionName.Split('.')[0];
 
         string indicesString = iniSection.GetStringValue("TileIndices", null);
         if (indicesString == null || !Regex.IsMatch(indicesString, "^((?:\\d+?,)*(?:\\d+?))$"))
@@ -180,6 +186,7 @@ public class ConnectedTile
             ConnectionPoints[i] = new TileConnectionPoint
             {
                 Index = i,
+                TypeName = iniSection.GetStringValue($"ConnectionPoint{i}.Type", TypeName).Trim(),
                 ConnectionMask = directions,
                 CoordinateOffset = coords,
                 Side = side,
@@ -205,6 +212,11 @@ public class ConnectedTile
     /// Tile's in-editor index
     /// </summary>
     public int Index { get; set; }
+
+    /// <summary>
+    /// INI name of the type that defines this tile and owns its index.
+    /// </summary>
+    public string TypeName { get; }
 
     /// <summary>
     /// Candidates for the tile set's name.
@@ -235,6 +247,11 @@ public class ConnectedTile
     /// Whether this tile has two connection points and can be used as a linear path segment.
     /// </summary>
     public bool IsLinear => ConnectionPoints.Length == 2;
+
+    /// <summary>
+    /// A two-ended tile that changes the connected tile type at a path endpoint.
+    /// </summary>
+    public bool IsTransition => IsLinear && ConnectionPoints[0].TypeName != ConnectionPoints[1].TypeName;
 
     /// <summary>
     /// Whether this tile has three or more connection points and can form a junction.
@@ -322,6 +339,10 @@ public class ConnectedTile
 
 public class ConnectedTileType
 {
+    private readonly List<ConnectedTile> relatedTiles = new();
+    private readonly List<ConnectedTile> transitions = new();
+    private readonly Dictionary<string, ConnectedTileType> transitionTypes = new();
+
     public static ConnectedTileType FromIniSection(IniFile iniFile, string sectionName)
     {
         IniSection cliffSection = iniFile.GetSection(sectionName);
@@ -376,7 +397,7 @@ public class ConnectedTileType
     public Color? Color { get; set; }
     public List<string> AllowedTheaters { get; set; }
     public List<ConnectedTile> Tiles { get; }
-    public bool SupportsEndPieces => Tiles.Exists(tile => tile.IsEndingPiece);
+    public bool SupportsEndPieces => Tiles.Exists(tile => tile.IsEndingPiece && tile.ConnectionPoints[0].TypeName == IniName);
 
     /// <summary>
     /// Determines whether the connected tile type is properly configured and usable in the editor.
@@ -386,4 +407,55 @@ public class ConnectedTileType
 
     public bool IsValidForTheater(string theaterName) =>
         IsLegal && AllowedTheaters.Exists(t => t.Equals(theaterName, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Links definitions after the current theater's tile sets have been resolved.
+    /// A transition is declared once and can be approached from either end.
+    /// </summary>
+    public static void LinkTypes(IReadOnlyList<ConnectedTileType> types, string theaterName)
+    {
+        var activeTypes = types.Where(type => type.IsValidForTheater(theaterName)).ToList();
+        var activeNames = activeTypes.Select(type => type.IniName).ToHashSet();
+        var tiles = activeTypes.SelectMany(type => type.Tiles).ToList();
+
+        foreach (ConnectedTile tile in tiles)
+        {
+            foreach (TileConnectionPoint point in tile.ConnectionPoints)
+            {
+                if (point.TypeName != tile.TypeName && !types.Any(type => type.IniName == point.TypeName))
+                {
+                    throw new INIConfigException($"Connected Tile {tile.TypeName}.{tile.Index} references " +
+                        $"unknown connected tile type '{point.TypeName}' in ConnectionPoint{point.Index}.Type!");
+                }
+            }
+        }
+
+        var transitions = tiles.Where(tile => tile.IsTransition && tile.ConnectionPoints.All(point => activeNames.Contains(point.TypeName))).ToList();
+
+        foreach (ConnectedTileType type in activeTypes)
+        {
+            type.relatedTiles.Clear();
+            type.transitions.Clear();
+            type.transitionTypes.Clear();
+            type.transitions.AddRange(transitions.Where(tile => tile.ConnectionPoints.Any(point => point.TypeName == type.IniName)));
+
+            // Index existing tiles with a directly usable branch, or one a single
+            // transition can reach. Mixed junctions never enable automatic placement.
+            var reachable = type.transitions.SelectMany(tile => tile.ConnectionPoints)
+                .Select(point => point.TypeName).ToHashSet();
+            foreach (ConnectedTileType other in activeTypes)
+            {
+                if (other != type && reachable.Contains(other.IniName))
+                    type.transitionTypes.Add(other.IniName, other);
+            }
+
+            reachable.Add(type.IniName);
+            type.relatedTiles.AddRange(tiles.Where(tile => tile.TypeName != type.IniName &&
+                tile.ConnectionPoints.Any(point => reachable.Contains(point.TypeName))));
+        }
+    }
+
+    internal IEnumerable<ConnectedTile> AnchorTiles => Tiles.Concat(relatedTiles);
+    internal IReadOnlyList<ConnectedTile> Transitions => transitions;
+    internal ConnectedTileType GetTransitionType(string name) => transitionTypes.GetValueOrDefault(name);
 }

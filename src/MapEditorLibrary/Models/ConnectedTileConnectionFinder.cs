@@ -15,17 +15,19 @@ public sealed class ConnectedTileConnectionFinder
     private readonly record struct Probe(ConnectedTile Tile, int PointIndex, ITileImage Image);
 
     private readonly Dictionary<(Point2D Offset, int TileIndex, byte SubTileIndex), List<Probe>> probes = new();
-    private readonly Dictionary<int, (ConnectedTile Tile, ITileImage Image)> junctions = new();
-    private readonly HashSet<int> tileIndices = new();
+    private readonly Dictionary<int, (ConnectedTile Tile, ITileImage Image)> tiles = new();
+    private readonly Dictionary<(ConnectedTile Tile, int PointIndex), bool> transitionAvailability = new();
+    private readonly ConnectedTileType type;
     private readonly Point2D[] probeOffsets;
     private readonly Func<Point2D, TerrainCell?> getTerrain;
 
     public ConnectedTileConnectionFinder(ConnectedTileType type, Theater theater,
         Func<int, ITileImage> getTileImage, Func<Point2D, TerrainCell?> getTerrain)
     {
+        this.type = type;
         this.getTerrain = getTerrain;
 
-        foreach (ConnectedTile tile in type.Tiles)
+        foreach (ConnectedTile tile in type.AnchorTiles)
         {
             var tileSet = theater.TileSets.Find(tileSet => tileSet.SetName == tile.TileSetName && tileSet.AllowToPlace)
                 ?? throw new INIConfigException($"Tile Set {tile.TileSetName} not found for connected tiles.");
@@ -37,10 +39,7 @@ public sealed class ConnectedTileConnectionFinder
 
                 int tileIndex = tileSet.StartTileIndex + indexInSet;
                 ITileImage image = getTileImage(tileIndex);
-                tileIndices.Add(tileIndex);
-
-                if (tile.IsJunction)
-                    junctions[tileIndex] = (tile, image);
+                tiles[tileIndex] = (tile, image);
 
                 foreach (TileConnectionPoint point in tile.ConnectionPoints)
                 {
@@ -85,14 +84,15 @@ public sealed class ConnectedTileConnectionFinder
             .OrderBy(offset => offset.X * offset.X + offset.Y * offset.Y).ToArray();
     }
 
-    public bool ContainsTile(int tileIndex) => tileIndices.Contains(tileIndex);
+    public bool ContainsTile(int tileIndex) => tiles.ContainsKey(tileIndex);
 
     /// <summary>
     /// Finds the cells that can be clicked to connect to the junction under the cursor.
     /// </summary>
     public IEnumerable<Point2D> FindOpenJunctionCells(Point2D cell)
     {
-        if (getTerrain(cell) is not TerrainCell terrain || !junctions.TryGetValue(terrain.TileIndex, out var junction))
+        if (getTerrain(cell) is not TerrainCell terrain || !tiles.TryGetValue(terrain.TileIndex, out var junction) ||
+            !junction.Tile.IsJunction)
             yield break;
 
         Point2D location = cell - junction.Image.GetSubTileCoordOffset(terrain.SubTileIndex).Value;
@@ -109,15 +109,70 @@ public sealed class ConnectedTileConnectionFinder
         }
     }
 
-    public ConnectedTileAnchor? FindOpenConnection(Point2D cell, byte directionMask = byte.MaxValue)
+    /// <summary>
+    /// Clicking inside a different type's tile selects its nearest compatible end.
+    /// Junctions still require an explicit choice of branch.
+    /// </summary>
+    public ConnectedTileAnchor? FindTransitionConnection(Point2D cell)
     {
-        foreach (ConnectedTileAnchor anchor in FindConnections(cell))
+        if (getTerrain(cell) is not TerrainCell terrain || !tiles.TryGetValue(terrain.TileIndex, out var target) ||
+            target.Tile.IsJunction || (target.Tile.TypeName == type.IniName && !target.Tile.IsTransition) ||
+            target.Image.GetSubTileCoordOffset(terrain.SubTileIndex) is not Point2D offset)
+            return null;
+
+        Point2D location = cell - offset;
+        ConnectedTileAnchor? closest = null;
+        int bestDistance = int.MaxValue;
+        foreach (TileConnectionPoint point in target.Tile.ConnectionPoints)
         {
-            if ((anchor.ConnectionPoint.ConnectionMask & directionMask) != 0 && IsOpen(anchor))
-                return anchor;
+            Point2D delta = point.CoordinateOffset - offset;
+            int distance = delta.X * delta.X + delta.Y * delta.Y;
+            if (distance <= bestDistance && FindOpenConnection(location + point.CoordinateOffset) is ConnectedTileAnchor anchor &&
+                anchor.Tile == target.Tile && anchor.Location == location)
+            {
+                if (distance == bestDistance && anchor.ConnectionPoint.TypeName != type.IniName)
+                    continue;
+
+                closest = anchor;
+                bestDistance = distance;
+            }
         }
 
-        return null;
+        return closest;
+    }
+
+    public ConnectedTileAnchor? FindOpenConnection(Point2D cell, byte directionMask = byte.MaxValue)
+    {
+        // Several branches can share a cell. Prefer continuing the selected type
+        // directly, unless the requested direction picks a different branch.
+        ConnectedTileAnchor? viaTransition = null;
+        foreach (ConnectedTileAnchor anchor in FindConnections(cell))
+        {
+            if ((anchor.ConnectionPoint.ConnectionMask & directionMask) == 0 || !IsOpen(anchor))
+                continue;
+
+            if (anchor.ConnectionPoint.TypeName == type.IniName)
+                return anchor;
+
+            if (!viaTransition.HasValue && CanTransition(anchor))
+                viaTransition = anchor;
+        }
+
+        return viaTransition;
+    }
+
+    private bool CanTransition(ConnectedTileAnchor anchor)
+    {
+        // Hover checks depend only on the configured shapes. The planner checks
+        // actual map bounds and obstacles again for each path.
+        var key = (anchor.Tile, anchor.ConnectionPointIndex);
+        if (!transitionAvailability.TryGetValue(key, out bool available))
+        {
+            available = ConnectedTilePlanner.CanAttach(type, anchor);
+            transitionAvailability.Add(key, available);
+        }
+
+        return available;
     }
 
     private IEnumerable<ConnectedTileAnchor> FindConnections(Point2D cell)
