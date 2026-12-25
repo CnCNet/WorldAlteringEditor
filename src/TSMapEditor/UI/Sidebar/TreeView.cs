@@ -27,6 +27,14 @@ public class TreeViewNode
     public Color RemapColor { get; set; }
     public string Text { get; set; }
     public object Tag { get; set; }
+
+    public void DrawPreview(XNAControl control, Rectangle bounds)
+    {
+        control.DrawTexture(Texture, bounds, Color.White);
+
+        if (RemapTexture != null)
+            control.DrawTexture(RemapTexture, bounds, RemapColor);
+    }
 }
 
 public class TreeView : EditorPanel
@@ -488,10 +496,7 @@ public class TreeView : EditorPanel
         int width = node.Texture.Width * height / node.Texture.Height;
         var bounds = new Rectangle(alignRight ? x - width : x, y + (LineHeight - height) / 2, width, height);
 
-        DrawTexture(node.Texture, bounds, Color.White);
-
-        if (node.RemapTexture != null)
-            DrawTexture(node.RemapTexture, bounds, node.RemapColor);
+        node.DrawPreview(this, bounds);
 
         return width;
     }

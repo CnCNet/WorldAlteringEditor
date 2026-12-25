@@ -116,6 +116,9 @@ public sealed class QuickSearchResultsPanel : XNAScrollPanel
 
     private sealed class ResultRow : XNAPanel
     {
+        private const int PreviewAreaWidth = 48;
+        private const int VerticalPadding = 4;
+
         public ResultRow(WindowManager windowManager) : base(windowManager)
         {
             BackgroundTexture = AssetLoader.GetSolidUITexture(Color.White);
@@ -125,6 +128,7 @@ public sealed class QuickSearchResultsPanel : XNAScrollPanel
 
         private XNALabel lblName;
         private XNALabel lblType;
+        private Rectangle previewBounds;
         private QuickSearchResult result;
         private QuickSearchResult lastClickedResult;
         private bool selected;
@@ -133,8 +137,7 @@ public sealed class QuickSearchResultsPanel : XNAScrollPanel
         {
             lblName = new XNALabel(WindowManager);
             lblName.Name = nameof(lblName);
-            lblName.X = Constants.UIEmptySideSpace;
-            lblName.Y = 4;
+            lblName.Y = VerticalPadding;
             lblName.FontIndex = Constants.UIBoldFont;
             lblName.TextColor = UISettings.ActiveSettings.AltColor;
             lblName.InputEnabled = false;
@@ -142,7 +145,6 @@ public sealed class QuickSearchResultsPanel : XNAScrollPanel
 
             lblType = new XNALabel(WindowManager);
             lblType.Name = nameof(lblType);
-            lblType.X = lblName.X;
             lblType.Y = 24;
             lblType.InputEnabled = false;
             AddChild(lblType);
@@ -163,10 +165,32 @@ public sealed class QuickSearchResultsPanel : XNAScrollPanel
             this.result = result;
             lastClickedResult = null;
             ClientRectangle = new Rectangle(0, index * RowHeight + 1, width, RowHeight - 3);
-            int textWidth = width - Constants.UIEmptySideSpace * 2;
+
+            previewBounds = GetPreviewBounds();
+            int textX = Constants.UIEmptySideSpace;
+            if (!previewBounds.IsEmpty)
+                textX += PreviewAreaWidth + Constants.UIHorizontalSpacing;
+
+            int textWidth = width - textX - Constants.UIEmptySideSpace;
+            lblName.X = textX;
+            lblType.X = textX;
             lblName.Text = Renderer.GetStringWithLimitedWidth(result.DisplayName, lblName.FontIndex, textWidth);
             lblType.Text = Renderer.GetStringWithLimitedWidth(result.Type, lblType.FontIndex, textWidth);
             lblType.TextColor = colorTypeLabels ? result.TypeColor : UISettings.ActiveSettings.TextColor;
+        }
+
+        private Rectangle GetPreviewBounds()
+        {
+            var texture = result.Preview?.Texture;
+            if (texture == null)
+                return Rectangle.Empty;
+
+            int maxHeight = Height - 2 * VerticalPadding;
+            float scale = Math.Min(1f, Math.Min((float)PreviewAreaWidth / texture.Width, (float)maxHeight / texture.Height));
+            int width = Math.Max(1, (int)Math.Round(texture.Width * scale));
+            int height = Math.Max(1, (int)Math.Round(texture.Height * scale));
+
+            return new Rectangle(Constants.UIEmptySideSpace + (PreviewAreaWidth - width) / 2, (Height - height) / 2, width, height);
         }
 
         public override void OnLeftClick(InputEventArgs inputEventArgs)
@@ -188,6 +212,9 @@ public sealed class QuickSearchResultsPanel : XNAScrollPanel
             BorderColor = selected || IsActive ? result.TypeColor : result.TypeColor * 0.6f;
 
             base.Draw(gameTime);
+
+            if (!previewBounds.IsEmpty)
+                result.Preview.DrawPreview(this, previewBounds);
         }
     }
 }

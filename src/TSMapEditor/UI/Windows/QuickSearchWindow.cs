@@ -15,7 +15,7 @@ using TSMapEditor.UI.Windows.TerrainGenerator;
 
 namespace TSMapEditor.UI.Windows;
 
-public sealed record QuickSearchResult(string Name, string Type, Color TypeColor, Action Select, string ININame = null)
+public sealed record QuickSearchResult(string Name, string Type, Color TypeColor, Action Select, string ININame = null, TreeViewNode Preview = null)
 {
     public string DisplayName { get; } = ININame == null || Name == ININame ? Name : $"{Name} ({ININame})";
 
@@ -209,7 +209,7 @@ public sealed class QuickSearchWindow : INItializableWindow
             var objectType = node.Tag as GameObjectType;
             string iniName = objectType?.ININame ?? (node.Tag as ConnectedOverlayType)?.Name;
 
-            yield return new QuickSearchResult(objectType?.GetEditorDisplayName() ?? node.Text, type, color, () => sidebar.SelectObject(node), iniName);
+            yield return new QuickSearchResult(objectType?.GetEditorDisplayName() ?? node.Text, type, color, () => sidebar.SelectObject(node), iniName, node);
         }
 
         string tileSetLabel = Translate(this, "TileSet", "Tile Set");
