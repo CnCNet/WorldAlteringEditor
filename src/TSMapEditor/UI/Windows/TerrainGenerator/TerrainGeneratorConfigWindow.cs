@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using TSMapEditor.UI.Controls;
+using TSMapEditor.UI.Sidebar;
 
 namespace TSMapEditor.UI.Windows.TerrainGenerator;
 
@@ -17,14 +18,16 @@ namespace TSMapEditor.UI.Windows.TerrainGenerator;
 /// </summary>
 public class TerrainGeneratorConfigWindow : EditorWindow
 {
-    public TerrainGeneratorConfigWindow(WindowManager windowManager, Map map) : base(windowManager)
+    public TerrainGeneratorConfigWindow(WindowManager windowManager, Map map, EditorSidebar sidebar) : base(windowManager)
     {
         this.map = map;
+        selectTypesWindow = new SelectTerrainGeneratorTypesWindow(windowManager, sidebar);
     }
 
     public event EventHandler ConfigApplied;
 
     private readonly Map map;
+    private readonly SelectTerrainGeneratorTypesWindow selectTypesWindow;
 
     public TerrainGeneratorConfiguration TerrainGeneratorConfig { get; private set; }
 
@@ -111,10 +114,12 @@ public class TerrainGeneratorConfigWindow : EditorWindow
         tabControl.AddTab(Translate(this, "Tabs.Smudges", "Smudges"), idleTexture, selectedTexture);
         AddChild(tabControl);
 
-        terrainTypeGroupsPanel = new TerrainGeneratorTerrainTypeGroupsPanel(WindowManager, map) { Name = nameof(terrainTypeGroupsPanel) };
+        DarkeningPanel.InitializeAndAddToParentControlWithChild(WindowManager, Parent, selectTypesWindow);
+
+        terrainTypeGroupsPanel = new TerrainGeneratorTerrainTypeGroupsPanel(WindowManager, selectTypesWindow) { Name = nameof(terrainTypeGroupsPanel) };
         tileGroupsPanel = new TerrainGeneratorTileGroupsPanel(WindowManager, map) { Name = nameof(tileGroupsPanel) };
-        overlayGroupsPanel = new TerrainGeneratorOverlayGroupsPanel(WindowManager, map) { Name = nameof(overlayGroupsPanel) };
-        smudgeGroupsPanel = new TerrainGeneratorSmudgeGroupsPanel(WindowManager, map) { Name = nameof(smudgeGroupsPanel) };
+        overlayGroupsPanel = new TerrainGeneratorOverlayGroupsPanel(WindowManager, map, selectTypesWindow) { Name = nameof(overlayGroupsPanel) };
+        smudgeGroupsPanel = new TerrainGeneratorSmudgeGroupsPanel(WindowManager, selectTypesWindow) { Name = nameof(smudgeGroupsPanel) };
 
         panels = [terrainTypeGroupsPanel, tileGroupsPanel, overlayGroupsPanel, smudgeGroupsPanel];
 
@@ -338,7 +343,7 @@ public class TerrainGeneratorConfigWindow : EditorWindow
         var smudgeGroups = smudgeGroupsPanel.GetSmudgeGroups();
 
         // One of the panels returning null means there's an error condition
-        if (terrainTypeGroups == null || tileGroups == null || overlayGroups == null || smudgeGroups == null)
+        if (tileGroups == null || overlayGroups == null)
             return null;
 
         return new TerrainGeneratorConfiguration(name, map.LoadedTheaterName, true, terrainTypeGroups, tileGroups, overlayGroups, smudgeGroups);

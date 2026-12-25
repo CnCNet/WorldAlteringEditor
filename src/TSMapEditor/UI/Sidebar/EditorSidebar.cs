@@ -181,6 +181,9 @@ public class EditorSidebar : EditorWindow
         }
     }
 
+    public IReadOnlyList<TreeViewCategory> GetObjectCategories(SidebarMode mode) =>
+        ((ISidebarObjectPanel)modePanels[(int)mode]).ObjectTreeView.Categories;
+
     public IEnumerable<TreeViewNode> GetObjectNodes()
     {
         // A type can appear under multiple owners, or in both the vehicle and naval lists.

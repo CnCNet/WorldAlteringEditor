@@ -44,7 +44,15 @@ public class TreeView : EditorPanel
     public event EventHandler SelectedItemChanged;
     public event EventHandler HoveredItemChanged;
 
+    protected void OnSelectedItemChanged() => SelectedItemChanged?.Invoke(this, EventArgs.Empty);
+
     protected XNAScrollBar ScrollBar;
+    protected float HoverOpacity { get; set; } = 1f;
+
+    /// <summary>
+    /// Set to false for views that borrow their nodes from another tree.
+    /// </summary>
+    protected bool OwnsTextures { get; init; } = true;
 
     private int _lineHeight = Constants.UITreeViewLineHeight;
 
@@ -92,7 +100,7 @@ public class TreeView : EditorPanel
             if (_selectedNode != value)
             {
                 _selectedNode = value;
-                SelectedItemChanged?.Invoke(this, EventArgs.Empty);
+                OnSelectedItemChanged();
             }
         }
     }
@@ -187,6 +195,7 @@ public class TreeView : EditorPanel
     {
         ScrollBar.Length = GetTotalContentHeight();
         ScrollBar.DisplayedPixelCount = Height - MARGIN * 2;
+        ViewTop = Math.Clamp(ViewTop, 0, Math.Max(0, ScrollBar.Length - ScrollBar.DisplayedPixelCount));
         ScrollBar.Refresh();
     }
 
@@ -265,7 +274,7 @@ public class TreeView : EditorPanel
 
         for (int i = 0; i < Categories.Count; i++)
         {
-            height += CategoryMargin * 2 + LineHeight;
+            height += CategoryHeight;
 
             if (Categories[i].IsOpened)
             {
@@ -280,21 +289,11 @@ public class TreeView : EditorPanel
     /// Checks whether the tree view is scrolled so that
     /// the last item in the view is entirely visible.
     /// </summary>
-    public bool IsScrolledToBottom()
-    {
-        return ViewTop + Height >= GetTotalContentHeight();
-    }
+    public bool IsScrolledToBottom() => ViewTop >= MaxViewTop;
 
-    public void ScrollToBottom()
-    {
-        if (GetTotalContentHeight() < Height)
-        {
-            ViewTop = 0;
-            return;
-        }
+    public void ScrollToBottom() => ViewTop = MaxViewTop;
 
-        ViewTop = GetTotalContentHeight() - Height + MARGIN * 2;
-    }
+    private int MaxViewTop => Math.Max(0, GetTotalContentHeight() + MARGIN * 2 - Height);
 
     public override void Initialize()
     {
@@ -326,6 +325,14 @@ public class TreeView : EditorPanel
 
     public override void Kill()
     {
+        if (OwnsTextures)
+            DisposeTextures();
+
+        base.Kill();
+    }
+
+    private void DisposeTextures()
+    {
         for (int i = 0; i < Categories.Count; i++)
         {
             var category = Categories[i];
@@ -341,8 +348,6 @@ public class TreeView : EditorPanel
                 node.RemapTexture?.Dispose();
             }
         }
-
-        base.Kill();
     }
 
     /// <summary>
@@ -350,27 +355,13 @@ public class TreeView : EditorPanel
     /// </summary>
     public override void OnMouseScrolled(InputEventArgs inputEventArgs)
     {
-        if (GetTotalContentHeight() < Height)
-        {
-            ViewTop = 0;
-            return;
-        }
+        int maxViewTop = MaxViewTop;
+        ViewTop = Math.Clamp(ViewTop - Cursor.ScrollWheelValue * ScrollBar.ScrollStep, 0, maxViewTop);
 
-        ViewTop -= Cursor.ScrollWheelValue * ScrollBar.ScrollStep;
+        if (maxViewTop == 0)
+            return;
+
         inputEventArgs.Handled = true;
-
-        if (ViewTop < 0)
-        {
-            ViewTop = 0;
-            return;
-        }
-
-        if (IsScrolledToBottom())
-        {
-            // Show as many items above the last item as possible
-            ScrollToBottom();
-        }
-
         base.OnMouseScrolled(inputEventArgs);
     }
 
@@ -395,30 +386,27 @@ public class TreeView : EditorPanel
     {
         inputEventArgs.Handled = true;
 
-        var node = GetItemOnCursor(GetCursorPoint());
+        var cursor = GetCursorPoint();
+        var node = GetItemOnCursor(cursor);
 
         if (node == null)
             return;
 
-        var treeViewCategory = node as TreeViewCategory;
-        if (treeViewCategory != null)
+        OnNodeMouseDown(node, cursor.X);
+        base.OnMouseLeftDown(inputEventArgs);
+    }
+
+    protected virtual void OnNodeMouseDown(TreeViewNode node, int x)
+    {
+        if (node is TreeViewCategory category && category.Nodes.Count > 0)
         {
-            if (treeViewCategory.Nodes.Count == 0)
-            {
-                SelectedNode = node;
-            }
-            else
-            {
-                treeViewCategory.IsOpened = !treeViewCategory.IsOpened;
-                RefreshScrollbar();
-            }
+            category.IsOpened = !category.IsOpened;
+            RefreshScrollbar();
         }
         else
         {
             SelectedNode = node;
         }
-
-        base.OnMouseLeftDown(inputEventArgs);
     }
 
     private TreeViewNode GetItemOnCursor(Point mouseLocation)
@@ -434,11 +422,11 @@ public class TreeView : EditorPanel
         else if (mouseLocation.X > Width)
             return null;
 
-        if (mouseLocation.Y > Height || mouseLocation.Y < MARGIN)
+        int mouseY = mouseLocation.Y + ViewTop;
+        if (mouseLocation.Y < 0 || mouseLocation.Y >= Height || mouseY < MARGIN)
             return null;
 
         int height = MARGIN;
-        int mouseY = mouseLocation.Y + ViewTop;
 
         for (int i = 0; i < Categories.Count; i++)
         {
@@ -460,103 +448,83 @@ public class TreeView : EditorPanel
         return null;
     }
 
+    private void DrawRow(TreeViewNode node, int y, int height)
+    {
+        if (HoveredNode == node || SelectedNode == node)
+        {
+            var color = UISettings.ActiveSettings.FocusColor;
+            FillRectangle(new Rectangle(1, y, Width, height), SelectedNode == node ? color : color * HoverOpacity);
+        }
+
+        string text = node.Text;
+        if (node is TreeViewCategory category && category.Nodes.Count > 0)
+            text = (category.IsOpened ? "- " : "+ ") + text;
+
+        DrawRowContent(node, text, y, height);
+    }
+
+    protected virtual void DrawRowContent(TreeViewNode node, string text, int y, int height)
+    {
+        int x = TextBorderDistance;
+        if (node is not TreeViewCategory)
+        {
+            DrawNodeTexture(node, Constants.UIEmptySideSpace, y);
+            x += Constants.UITreeViewLineIndentation;
+        }
+
+        int textY = y + Renderer.GetSingleLineTextYPadding(Constants.UIDefaultFont, height);
+        DrawStringWithShadow(text, Constants.UIDefaultFont, new Vector2(x, textY), UISettings.ActiveSettings.AltColor);
+    }
+
+    /// <summary>
+    /// Draws the preview within the row and returns its scaled width.
+    /// </summary>
+    protected int DrawNodeTexture(TreeViewNode node, int x, int y, bool alignRight = false)
+    {
+        if (node.Texture == null)
+            return 0;
+
+        int height = Math.Min(node.Texture.Height, LineHeight);
+        int width = node.Texture.Width * height / node.Texture.Height;
+        var bounds = new Rectangle(alignRight ? x - width : x, y + (LineHeight - height) / 2, width, height);
+
+        DrawTexture(node.Texture, bounds, Color.White);
+
+        if (node.RemapTexture != null)
+            DrawTexture(node.RemapTexture, bounds, node.RemapColor);
+
+        return width;
+    }
+
     public override void Draw(GameTime gameTime)
     {
         RemapColor = UISettings.ActiveSettings.PanelBackgroundColor;
         DrawPanel();
 
-        int drawnWidth = Width;
-        int height = MARGIN;
-        for (int i = 0; i < Categories.Count; i++)
+        int y = MARGIN - ViewTop;
+
+        foreach (var category in Categories)
         {
-            if (height > ViewTop + Height)
+            if (y >= Height)
                 break;
 
-            TreeViewCategory category = Categories[i];
-            int x = TextBorderDistance;
-            int y = height - ViewTop;
+            if (y + CategoryHeight > 0)
+                DrawRow(category, y, CategoryHeight);
 
-            if (ViewTop < height + CategoryHeight)
+            y += CategoryHeight;
+
+            if (!category.IsOpened)
+                continue;
+
+            foreach (var node in category.Nodes)
             {
-                // This category header is at least partially visible, draw it!
+                if (y >= Height)
+                    break;
 
-                if (HoveredNode == category || SelectedNode == category)
-                {
-                    FillRectangle(new Rectangle(1, y, drawnWidth, CategoryHeight),
-                        UISettings.ActiveSettings.FocusColor);
-                }
+                if (y + LineHeight > 0)
+                    DrawRow(node, y, LineHeight);
 
-                string text = null;
-                if (category.Nodes.Count > 0)
-                    text = category.IsOpened ? "- " + category.Text : "+ " + category.Text;
-                else
-                    text = category.Text;
-
-                DrawStringWithShadow(text, Constants.UIDefaultFont,
-                    new Vector2(x, y + Renderer.GetSingleLineTextYPadding(Constants.UIDefaultFont, CategoryHeight)),
-                    UISettings.ActiveSettings.AltColor);
-            }
-
-            height += CategoryHeight;
-            y = height - ViewTop;
-
-            if (Categories[i].IsOpened)
-            {
-                for (int j = 0; j < category.Nodes.Count; j++)
-                {
-                    if (height > ViewTop + Height)
-                        break;
-
-                    if (ViewTop < height + LineHeight)
-                    {
-                        // This node is at least partially visible, draw it!
-
-                        var node = category.Nodes[j];
-                        if (HoveredNode == node || SelectedNode == node)
-                        {
-                            FillRectangle(new Rectangle(1, y, drawnWidth, LineHeight),
-                                UISettings.ActiveSettings.FocusColor);
-                        }
-
-                        if (node.Texture != null)
-                        {
-                            int textureHeight = node.Texture.Height;
-                            int textureWidth = node.Texture.Width;
-                            int textureYPosition = 0;
-
-                            if (node.Texture.Height > LineHeight)
-                            {
-                                double scaleRatio = textureHeight / (double)LineHeight;
-                                textureHeight = LineHeight;
-                                textureWidth = (int)(textureWidth / scaleRatio);
-                            }
-                            else
-                            {
-                                textureYPosition = (LineHeight - textureHeight) / 2;
-                            }
-
-                            DrawTexture(node.Texture,
-                                new Rectangle(Constants.UIEmptySideSpace,
-                                y + textureYPosition,
-                                textureWidth, textureHeight), Color.White);
-
-                            if (node.RemapTexture != null)
-                            {
-                                DrawTexture(node.RemapTexture,
-                                    new Rectangle(Constants.UIEmptySideSpace,
-                                    y + textureYPosition,
-                                    textureWidth, textureHeight), node.RemapColor);
-                            }
-                        }
-
-                        x = TextBorderDistance + Constants.UITreeViewLineIndentation;
-                        int textY = y + Renderer.GetSingleLineTextYPadding(Constants.UIDefaultFont, LineHeight);
-                        DrawStringWithShadow(node.Text, Constants.UIDefaultFont, new Vector2(x, textY), UISettings.ActiveSettings.AltColor);
-                    }
-
-                    height += LineHeight;
-                    y = height - ViewTop;
-                }
+                y += LineHeight;
             }
         }
 

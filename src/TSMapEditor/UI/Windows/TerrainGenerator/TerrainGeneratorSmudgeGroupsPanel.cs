@@ -1,104 +1,54 @@
-﻿using MapEditorLibrary;
-using MapEditorLibrary.Models;
+﻿using MapEditorLibrary.Models;
 using MapEditorLibrary.Mutations.Classes;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
-using System;
 using System.Collections.Generic;
 using System.Linq;
-using TSMapEditor.UI.Controls;
+using TSMapEditor.UI.Sidebar;
 
 namespace TSMapEditor.UI.Windows.TerrainGenerator;
 
 /// <summary>
-/// A panel that allows the user to customize how the terrain 
+/// A panel that allows the user to customize how the terrain
 /// generator places smudges on the map.
 /// </summary>
-public class TerrainGeneratorSmudgeGroupsPanel : TerrainGeneratorGroupsPanel
+public class TerrainGeneratorSmudgeGroupsPanel : TerrainGeneratorTypeGroupsPanel<SmudgeType>
 {
-    public TerrainGeneratorSmudgeGroupsPanel(WindowManager windowManager, Map map) : base(windowManager)
+    public TerrainGeneratorSmudgeGroupsPanel(WindowManager windowManager, SelectTerrainGeneratorTypesWindow selectTypesWindow)
+        : base(windowManager, selectTypesWindow, SidebarMode.Smudges)
     {
-        this.map = map;
     }
 
-    private readonly Map map;
-
-    private readonly EditorTextBox[] smudgeTypeTextBoxes = new EditorTextBox[MaxGroupCount];
-
-    protected override EditorTextBox AddGroupInputs(int index, int y, int right)
+    protected override XNAControl AddGroupInputs(int index, int y, int right)
     {
-        var lblSmudgeTypes = new XNALabel(WindowManager);
-        lblSmudgeTypes.Name = nameof(lblSmudgeTypes) + index;
-        lblSmudgeTypes.X = Constants.UIEmptySideSpace;
-        lblSmudgeTypes.Y = y;
-        lblSmudgeTypes.FontIndex = Constants.UIBoldFont;
-        lblSmudgeTypes.Text = string.Format(Translate(this, "SmudgeType", "Smudge Types (Group #{0})"), index + 1);
-        ContentPanel.AddChild(lblSmudgeTypes);
-
-        var tbSmudgeTypes = new EditorTextBox(WindowManager);
-        tbSmudgeTypes.Name = nameof(tbSmudgeTypes) + index;
-        tbSmudgeTypes.X = lblSmudgeTypes.X;
-        tbSmudgeTypes.Y = lblSmudgeTypes.Bottom + Constants.UIVerticalSpacing;
-        tbSmudgeTypes.Width = right - tbSmudgeTypes.X;
-        ContentPanel.AddChild(tbSmudgeTypes);
-        smudgeTypeTextBoxes[index] = tbSmudgeTypes;
-
-        return tbSmudgeTypes;
+        return AddTypeSelector(index, y, right, "SmudgeTypes", Translate(this, "SmudgeType", "Smudge Types (Group #{0})"));
     }
 
     public List<TerrainGeneratorSmudgeGroup> GetSmudgeGroups()
     {
-        var smudgeGroups = new List<TerrainGeneratorSmudgeGroup>();
+        var groups = new List<TerrainGeneratorSmudgeGroup>();
 
-        for (int i = 0; i < smudgeTypeTextBoxes.Length; i++)
+        for (int i = 0; i < MaxGroupCount; i++)
         {
-            string text = smudgeTypeTextBoxes[i].Text.Trim();
-            if (string.IsNullOrWhiteSpace(text))
+            var types = GetSelection(i);
+            if (types.Count == 0)
                 continue;
 
-            string[] parts = text.Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-            var smudgeTypes = new List<SmudgeType>();
-            for (int a = 0; a < parts.Length; a++)
-            {
-                var smudgeType = map.Rules.SmudgeTypes.Find(tt => tt.ININame == parts[a]);
-                if (smudgeType == null)
-                {
-                    EditorMessageBox.Show(WindowManager, 
-                        Translate(this, "GeneratorConfigError.SmudgeNotFound.Title", "Generator Config Error"),
-                        string.Format(Translate(this, "GeneratorConfigError.SmudgeNotFound.Description", 
-                            "Specified smudge type '{0}' does not exist!"), parts[a]),
-                        MessageBoxButtons.OK);
-                    return null;
-                }
-                smudgeTypes.Add(smudgeType);
-            }
-
-            var smudgeGroup = new TerrainGeneratorSmudgeGroup(smudgeTypes,
-                OpenChances[i].DoubleValue,
-                OccupiedChances[i].DoubleValue);
-
-            smudgeGroups.Add(smudgeGroup);
+            groups.Add(new TerrainGeneratorSmudgeGroup([.. types], OpenChances[i].DoubleValue, OccupiedChances[i].DoubleValue));
         }
 
-        return smudgeGroups;
+        return groups;
     }
 
     public void LoadConfig(TerrainGeneratorConfiguration configuration)
     {
-        for (int i = 0; i < configuration.SmudgeGroups.Count && i < MaxGroupCount; i++)
+        for (int i = 0; i < MaxGroupCount; i++)
         {
-            var smudgeGroup = configuration.SmudgeGroups[i];
+            var group = configuration.SmudgeGroups.ElementAtOrDefault(i);
 
-            smudgeTypeTextBoxes[i].Text = string.Join(",", smudgeGroup.SmudgeTypes.Select(st => st.ININame));
-            OpenChances[i].DoubleValue = smudgeGroup.OpenChance;
-            OccupiedChances[i].DoubleValue = smudgeGroup.OverlapChance;
-        }
-
-        for (int i = configuration.SmudgeGroups.Count; i < smudgeTypeTextBoxes.Length; i++)
-        {
-            smudgeTypeTextBoxes[i].Text = string.Empty;
-            OpenChances[i].DoubleValue = 0.0;
-            OccupiedChances[i].DoubleValue = 0.0;
+            SetSelection(i, group?.SmudgeTypes ?? []);
+            OpenChances[i].DoubleValue = group?.OpenChance ?? 0.0;
+            OccupiedChances[i].DoubleValue = group?.OverlapChance ?? 0.0;
         }
     }
 }

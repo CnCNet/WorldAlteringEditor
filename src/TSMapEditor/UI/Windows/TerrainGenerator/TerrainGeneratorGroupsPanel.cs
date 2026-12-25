@@ -69,7 +69,7 @@ public abstract class TerrainGeneratorGroupsPanel : XNAScrollPanel
     /// <summary>
     /// Adds the group-specific fields up to the given right edge and returns the last input for row alignment.
     /// </summary>
-    protected abstract EditorTextBox AddGroupInputs(int index, int y, int right);
+    protected abstract XNAControl AddGroupInputs(int index, int y, int right);
 
     private EditorNumberTextBox AddChanceField(string name, string text, int x, int labelY, int inputY)
     {

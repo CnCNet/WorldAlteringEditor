@@ -126,7 +126,7 @@ public class WindowController : XNAWindowController
         AutoApplyImpassableOverlayWindow = new AutoApplyImpassableOverlayWindow(WindowParentControl.WindowManager, map, cursorActionTarget.MutationTarget);
         RegisterWindow(AutoApplyImpassableOverlayWindow);
 
-        TerrainGeneratorConfigWindow = new TerrainGeneratorConfigWindow(WindowParentControl.WindowManager, map);
+        TerrainGeneratorConfigWindow = new TerrainGeneratorConfigWindow(WindowParentControl.WindowManager, map, editorSidebar);
         RegisterWindow(TerrainGeneratorConfigWindow);
 
         MinimapWindow = new MegamapWindow(WindowParentControl.WindowManager, cursorActionTarget, true);

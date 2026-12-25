@@ -14,6 +14,7 @@ public class EditorGUICreator : GUICreator
         AddControl(typeof(MenuButton));
         AddControl(typeof(EditorDescriptionPanel));
         AddControl(typeof(EditorListBox));
+        AddControl(typeof(CheckedTreeView));
         AddControl(typeof(EditorTextBox));
         AddControl(typeof(EditorNumberTextBox));
         AddControl(typeof(EditorSuggestionTextBox));
