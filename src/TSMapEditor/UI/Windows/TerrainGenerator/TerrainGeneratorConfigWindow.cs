@@ -182,9 +182,9 @@ public class TerrainGeneratorConfigWindow : EditorWindow
 
     private void BtnSaveConfig_LeftClick(object sender, EventArgs e) => inputTerrainGeneratorPresetNameWindow.Open();
 
-    private void InputTerrainGeneratorPresetNameWindow_SaveAccepted(object sender, string presetName)
+    private void InputTerrainGeneratorPresetNameWindow_SaveAccepted(object sender, (string Name, Color? Color) preset)
     {
-        var config = GatherConfiguration(presetName);
+        var config = GatherConfiguration(preset.Name, preset.Color);
         if (config == null)
             return;
 
@@ -243,7 +243,7 @@ public class TerrainGeneratorConfigWindow : EditorWindow
                 map.Rules.SmudgeTypes);
 
             if (presetConfiguration != null)
-                ddPresets.AddItem(new XNADropDownItem() { Text = presetConfiguration.Name, Tag = presetConfiguration, TextColor = presetConfiguration.Color });
+                AddPresetToDropDown(presetConfiguration);
         }
     }
 
@@ -259,8 +259,12 @@ public class TerrainGeneratorConfigWindow : EditorWindow
                 ddPresets.Items.Remove(item);
         }
 
-        var configs = terrainGeneratorUserPresets.GetConfigurationsForCurrentTheater();
-        configs.ForEach(c => ddPresets.AddItem(new XNADropDownItem() { Text = c.Name, Tag = c }));
+        terrainGeneratorUserPresets.GetConfigurationsForCurrentTheater().ForEach(AddPresetToDropDown);
+    }
+
+    private void AddPresetToDropDown(TerrainGeneratorConfiguration preset)
+    {
+        ddPresets.AddItem(new XNADropDownItem() { Text = preset.Name, Tag = preset, TextColor = preset.Color });
     }
 
     public IEnumerable<TerrainGeneratorConfiguration> Presets => ddPresets.Items.Select(item => (TerrainGeneratorConfiguration)item.Tag);
@@ -335,7 +339,7 @@ public class TerrainGeneratorConfigWindow : EditorWindow
             panel.ScrollToTop();
     }
 
-    private TerrainGeneratorConfiguration GatherConfiguration(string name)
+    private TerrainGeneratorConfiguration GatherConfiguration(string name, Color? color = null)
     {
         var terrainTypeGroups = terrainTypeGroupsPanel.GetTerrainTypeGroups();
         var tileGroups = tileGroupsPanel.GetTileGroups();
@@ -346,6 +350,6 @@ public class TerrainGeneratorConfigWindow : EditorWindow
         if (tileGroups == null || overlayGroups == null)
             return null;
 
-        return new TerrainGeneratorConfiguration(name, map.LoadedTheaterName, true, terrainTypeGroups, tileGroups, overlayGroups, smudgeGroups);
+        return new TerrainGeneratorConfiguration(name, map.LoadedTheaterName, true, terrainTypeGroups, tileGroups, overlayGroups, smudgeGroups, color);
     }
 }

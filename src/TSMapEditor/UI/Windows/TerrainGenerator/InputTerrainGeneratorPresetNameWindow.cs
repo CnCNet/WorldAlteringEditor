@@ -1,6 +1,9 @@
 ﻿using MapEditorLibrary.Configuration;
+using MapEditorLibrary.Misc;
 using MapEditorLibrary.Models;
+using Microsoft.Xna.Framework;
 using Rampastring.XNAUI;
+using Rampastring.XNAUI.XNAControls;
 using System;
 using TSMapEditor.UI.Controls;
 
@@ -17,16 +20,21 @@ public class InputTerrainGeneratorPresetNameWindow : INItializableWindow
     private readonly TerrainGeneratorUserPresets userPresets;
     private readonly Map map;
 
-    public event EventHandler<string> SaveAccepted;
+    public event EventHandler<(string Name, Color? Color)> SaveAccepted;
 
     private EditorSuggestionTextBox tbPresetName;
+    private XNADropDown ddColor;
 
     public override void Initialize()
     {
         Name = nameof(InputTerrainGeneratorPresetNameWindow);
         base.Initialize();
 
-        tbPresetName = FindChild<EditorSuggestionTextBox>("tbPresetName");
+        tbPresetName = FindChild<EditorSuggestionTextBox>(nameof(tbPresetName));
+        ddColor = FindChild<XNADropDown>(nameof(ddColor));
+        ddColor.AddItem(Translate(this, "None", "None"));
+        UIHelpers.AddColorOptionsToDropDown(NamedColors.GenericSupportedNamedColors, ddColor);
+
         FindChild<EditorButton>("btnOK").LeftClick += BtnOK_LeftClick;
         FindChild<EditorButton>("btnCancel").LeftClick += (s, e) => Hide();
     }
@@ -46,13 +54,14 @@ public class InputTerrainGeneratorPresetNameWindow : INItializableWindow
             return;
         }
 
-        SaveAccepted?.Invoke(this, tbPresetName.Text);
+        SaveAccepted?.Invoke(this, (tbPresetName.Text, ddColor.SelectedItem.TextColor));
         Hide();
     }
 
     public void Open()
     {
         tbPresetName.Text = tbPresetName.Suggestion;
+        ddColor.SelectedIndex = 0;
         Show();
     }
 }

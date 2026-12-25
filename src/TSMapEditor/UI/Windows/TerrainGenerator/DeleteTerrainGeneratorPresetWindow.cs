@@ -42,7 +42,7 @@ internal class DeleteTerrainGeneratorPresetWindow : SelectObjectWindow<TerrainGe
         {
             TerrainGeneratorConfiguration config = configs[i];
 
-            lbObjectList.AddItem(new XNAListBoxItem() { Text = $"{config.Name}", Tag = config });
+            lbObjectList.AddItem(new XNAListBoxItem() { Text = config.Name, Tag = config, TextColor = config.Color ?? lbObjectList.DefaultItemColor });
         }
     }
 }
