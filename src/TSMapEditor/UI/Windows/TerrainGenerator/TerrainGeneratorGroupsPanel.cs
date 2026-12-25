@@ -24,8 +24,8 @@ public abstract class TerrainGeneratorGroupsPanel : XNAScrollPanel
         OverscrollMargin = new Point(0, Constants.UIEmptyBottomSpace);
     }
 
-    protected EditorNumberTextBox[] OpenChances { get; } = new EditorNumberTextBox[MaxGroupCount];
-    protected EditorNumberTextBox[] OccupiedChances { get; } = new EditorNumberTextBox[MaxGroupCount];
+    private readonly EditorNumberTextBox[] openChances = new EditorNumberTextBox[MaxGroupCount];
+    private readonly EditorNumberTextBox[] occupiedChances = new EditorNumberTextBox[MaxGroupCount];
 
     public override void Initialize()
     {
@@ -42,8 +42,8 @@ public abstract class TerrainGeneratorGroupsPanel : XNAScrollPanel
         for (int i = 0; i < MaxGroupCount; i++)
         {
             var input = AddGroupInputs(i, y, openChanceX - Constants.UIHorizontalSpacing);
-            OpenChances[i] = AddChanceField("OpenChance" + i, openChanceText, openChanceX, y, input.Y);
-            OccupiedChances[i] = AddChanceField("OccupiedChance" + i, occupiedChanceText, occupiedChanceX, y, input.Y);
+            openChances[i] = AddChanceField("OpenChance" + i, openChanceText, openChanceX, y, input.Y);
+            occupiedChances[i] = AddChanceField("OccupiedChance" + i, occupiedChanceText, occupiedChanceX, y, input.Y);
 
             if (i == 0)
                 ScrollStep = input.Bottom - y + Constants.UIEmptyTopSpace;
@@ -71,6 +71,16 @@ public abstract class TerrainGeneratorGroupsPanel : XNAScrollPanel
     /// </summary>
     protected abstract XNAControl AddGroupInputs(int index, int y, int right);
 
+    protected double GetOpenChance(int index) => openChances[index].DoubleValue / 100.0;
+
+    protected double GetOccupiedChance(int index) => occupiedChances[index].DoubleValue / 100.0;
+
+    protected void SetChances(int index, double openChance, double occupiedChance)
+    {
+        openChances[index].DoubleValue = openChance * 100.0;
+        occupiedChances[index].DoubleValue = occupiedChance * 100.0;
+    }
+
     private EditorNumberTextBox AddChanceField(string name, string text, int x, int labelY, int inputY)
     {
         var label = new XNALabel(WindowManager);
@@ -80,12 +90,19 @@ public abstract class TerrainGeneratorGroupsPanel : XNAScrollPanel
         label.Text = text;
         ContentPanel.AddChild(label);
 
+        var percentLabel = new XNALabel(WindowManager);
+        percentLabel.Name = "lblPercent" + name;
+        percentLabel.Text = Translate("TerrainGeneratorGroupsPanel.PercentSign", "%");
+        ContentPanel.AddChild(percentLabel);
+        percentLabel.X = x + ChanceWidth - percentLabel.Width;
+        percentLabel.Y = inputY + (Constants.UITextBoxHeight - percentLabel.Height) / 2;
+
         var textBox = new EditorNumberTextBox(WindowManager);
         textBox.Name = "tb" + name;
         textBox.X = x;
         textBox.Y = inputY;
         textBox.AllowDecimals = true;
-        textBox.Width = ChanceWidth;
+        textBox.Width = percentLabel.X - x - Constants.UIHorizontalSpacing;
         ContentPanel.AddChild(textBox);
 
         return textBox;

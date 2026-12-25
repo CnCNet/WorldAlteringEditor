@@ -34,7 +34,7 @@ public class TerrainGeneratorSmudgeGroupsPanel : TerrainGeneratorTypeGroupsPanel
             if (types.Count == 0)
                 continue;
 
-            groups.Add(new TerrainGeneratorSmudgeGroup([.. types], OpenChances[i].DoubleValue, OccupiedChances[i].DoubleValue));
+            groups.Add(new TerrainGeneratorSmudgeGroup([.. types], GetOpenChance(i), GetOccupiedChance(i)));
         }
 
         return groups;
@@ -47,8 +47,7 @@ public class TerrainGeneratorSmudgeGroupsPanel : TerrainGeneratorTypeGroupsPanel
             var group = configuration.SmudgeGroups.ElementAtOrDefault(i);
 
             SetSelection(i, group?.SmudgeTypes ?? []);
-            OpenChances[i].DoubleValue = group?.OpenChance ?? 0.0;
-            OccupiedChances[i].DoubleValue = group?.OverlapChance ?? 0.0;
+            SetChances(i, group?.OpenChance ?? 0.0, group?.OverlapChance ?? 0.0);
         }
     }
 }

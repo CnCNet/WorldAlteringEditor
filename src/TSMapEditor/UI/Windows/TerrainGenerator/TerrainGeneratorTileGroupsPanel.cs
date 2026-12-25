@@ -124,9 +124,7 @@ public class TerrainGeneratorTileGroupsPanel : TerrainGeneratorGroupsPanel
                 }
             }
 
-            var tileGroup = new TerrainGeneratorTileGroup(tileSet, tileIndexesInSet,
-                OpenChances[i].DoubleValue,
-                OccupiedChances[i].DoubleValue);
+            var tileGroup = new TerrainGeneratorTileGroup(tileSet, tileIndexesInSet, GetOpenChance(i), GetOccupiedChance(i));
 
             tileGroups.Add(tileGroup);
         }
@@ -148,8 +146,7 @@ public class TerrainGeneratorTileGroupsPanel : TerrainGeneratorGroupsPanel
             else
                 tileIndices[i].Text = string.Join(",", tileGroup.TileIndicesInSet.Select(index => index.ToString(CultureInfo.InvariantCulture)));
 
-            OpenChances[i].DoubleValue = tileGroup.OpenChance;
-            OccupiedChances[i].DoubleValue = tileGroup.OverlapChance;
+            SetChances(i, tileGroup.OpenChance, tileGroup.OverlapChance);
         }
 
         for (int i = configuration.TileGroups.Count; i < tileSetSelectors.Length; i++)
@@ -157,8 +154,7 @@ public class TerrainGeneratorTileGroupsPanel : TerrainGeneratorGroupsPanel
             tileSetSelectors[i].Text = string.Empty;
             tileSetSelectors[i].Tag = null;
             tileIndices[i].Text = string.Empty;
-            OpenChances[i].DoubleValue = 0.0;
-            OccupiedChances[i].DoubleValue = 0.0;
+            SetChances(i, 0.0, 0.0);
         }
     }
 }

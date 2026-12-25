@@ -91,9 +91,7 @@ public class TerrainGeneratorOverlayGroupsPanel : TerrainGeneratorTypeGroupsPane
                 }
             }
 
-            var overlayGroup = new TerrainGeneratorOverlayGroup(overlayType, frameIndexes,
-                OpenChances[i].DoubleValue,
-                OccupiedChances[i].DoubleValue);
+            var overlayGroup = new TerrainGeneratorOverlayGroup(overlayType, frameIndexes, GetOpenChance(i), GetOccupiedChance(i));
 
             overlayGroups.Add(overlayGroup);
         }
@@ -111,8 +109,7 @@ public class TerrainGeneratorOverlayGroupsPanel : TerrainGeneratorTypeGroupsPane
             frameIndices[i].Text = group?.FrameIndices == null
                 ? string.Empty
                 : string.Join(",", group.FrameIndices.Select(index => index.ToString(CultureInfo.InvariantCulture)));
-            OpenChances[i].DoubleValue = group?.OpenChance ?? 0.0;
-            OccupiedChances[i].DoubleValue = group?.OverlapChance ?? 0.0;
+            SetChances(i, group?.OpenChance ?? 0.0, group?.OverlapChance ?? 0.0);
         }
     }
 }
