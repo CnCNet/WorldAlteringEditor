@@ -412,7 +412,6 @@ public class DrawConnectedTilesCursorAction : CursorAction
         int seed = randomSeed;
         bool isClosed = closed;
         bool hasEndPieces = useEndPieces && !isClosed;
-        byte? sourceFrontSeamDirections = null;
 
         bool CanPlaceOnCell(Point2D cell) => !connectionFinder.ContainsTile(map.GetTile(cell).TileIndex);
         Func<Point2D, bool> canPlaceOnCell = IsAttached ? CanPlaceOnCell : null;
@@ -420,29 +419,15 @@ public class DrawConnectedTilesCursorAction : CursorAction
         void PlanPath(int index)
         {
             var path = pathsToPlan[index];
-            byte? frontSeamDirections = sourceFrontSeamDirections;
-            if (frontSeamDirections.HasValue && path.Transform.Reflected)
-                frontSeamDirections = (byte)~frontSeamDirections.Value;
-
             plans[index] = ConnectedTilePlanner.Plan(connectedTileType, path.Vertices, path.Side, seed, hasEndPieces, isClosed,
-                isCellValid, frontSeamDirections, path.StartAnchor, path.EndAnchor, canPlaceOnCell);
-        }
-
-        int firstPathToPlan = 0;
-        if (isClosed && !connectedTileType.FrontOnly && pathsToPlan.Count > 1)
-        {
-            PlanPath(0);
-            firstPathToPlan = 1;
-
-            if (plans[0].Plan is ConnectedTilePlan sourcePlan)
-                sourceFrontSeamDirections = GetFrontSeamDirections(sourcePlan);
+                isCellValid, startAnchor: path.StartAnchor, endAnchor: path.EndAnchor, canPlaceOnCell: canPlaceOnCell);
         }
 
         // The editor thread waits here, keeping the map and tile definitions stable for the workers.
-        if (pathsToPlan.Count - firstPathToPlan == 1)
-            PlanPath(firstPathToPlan);
+        if (pathsToPlan.Count == 1)
+            PlanPath(0);
         else
-            Parallel.For(firstPathToPlan, pathsToPlan.Count, PlanPath);
+            Parallel.For(0, pathsToPlan.Count, PlanPath);
 
         var mutations = new List<IMutation>();
         var occupiedCells = new HashSet<Point2D>();
@@ -498,11 +483,10 @@ public class DrawConnectedTilesCursorAction : CursorAction
         ConnectedTileSide side = connectedTileSide;
         if (!connectedTileType.FrontOnly && transform != default && connectedTilePath[0] != connectedTilePath[1])
         {
-            bool reversesPathDirection = PointsEastOrSouth(connectedTilePath[0], connectedTilePath[1]) !=
-                PointsEastOrSouth(vertices[0], vertices[1]);
+            bool reversesPathDirection = ConnectedTilePlanner.GetStartingDirectionMask(connectedTilePath[0], connectedTilePath[1]) !=
+                ConnectedTilePlanner.GetStartingDirectionMask(vertices[0], vertices[1]);
 
-            // Compare the editor's eight visual directions so a small sideways drift
-            // in a north-south cliff does not reverse its orientation.
+            // Reflections reverse the facing relative to travel. Rotations preserve it.
             if (transform.Reflected != reversesPathDirection)
                 side = side == ConnectedTileSide.Front ? ConnectedTileSide.Back : ConnectedTileSide.Front;
         }
@@ -536,20 +520,6 @@ public class DrawConnectedTilesCursorAction : CursorAction
         occupiedCells.UnionWith(placementCells);
         return (mutation, null);
     }
-
-    private static byte GetFrontSeamDirections(ConnectedTilePlan plan)
-    {
-        // The initial side applies to the seam's connection into the first tile.
-        // Reflections reverse the side relative to travel and rotations preserve it.
-        ConnectedTilePlacement first = plan.Placements[0];
-        bool entersEastOrSouth = PointsEastOrSouth(plan.Placements[^1].ExitCoordinates.Value, first.EntryCoordinates.Value);
-        bool frontEntersEastOrSouth = (first.EntryPoint.Value.Side == ConnectedTileSide.Front) == entersEastOrSouth;
-
-        return frontEntersEastOrSouth ? (byte)0b11110000 : (byte)0b00001111;
-    }
-
-    private static bool PointsEastOrSouth(Point2D start, Point2D end) =>
-        Helpers.DirectionFromPoints(start, end) is Direction.NE or Direction.E or Direction.SE or Direction.S;
 
     private bool IsSamePath(Point2D[] path, Point2D[] other)
     {

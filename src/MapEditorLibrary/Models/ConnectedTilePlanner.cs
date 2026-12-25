@@ -232,7 +232,7 @@ public static class ConnectedTilePlanner
         public int Depth { get; private init; }
         public bool IsExisting { get; private init; }
         private ConnectedTileSide SyntheticStartingSide { get; init; }
-        private byte SyntheticConnectionMask { get; init; }
+        public byte StartingDirectionMask { get; init; } = byte.MaxValue;
 
         public bool HasExitPoint => Tile == null || ExitPointIndex >= 0;
 
@@ -241,12 +241,18 @@ public static class ConnectedTilePlanner
             get
             {
                 if (Tile != null)
-                    return Tile.ConnectionPoints[ExitPointIndex];
+                {
+                    TileConnectionPoint point = Tile.ConnectionPoints[ExitPointIndex];
+                    if (StartingDirectionMask != byte.MaxValue)
+                        return point with { ConnectionMask = (byte)(point.ConnectionMask & StartingDirectionMask) };
+
+                    return point;
+                }
 
                 return new TileConnectionPoint
                 {
                     Index = -1,
-                    ConnectionMask = SyntheticConnectionMask,
+                    ConnectionMask = StartingDirectionMask,
                     CoordinateOffset = Point2D.Zero,
                     Side = SyntheticStartingSide,
                     RequiredTiles = Array.Empty<int>(),
@@ -259,7 +265,7 @@ public static class ConnectedTilePlanner
             ? Location
             : Location + Tile.ConnectionPoints[ExitPointIndex].CoordinateOffset;
 
-        public static SearchNode MakeSyntheticStart(Point2D location, ConnectedTileSide startingSide, byte connectionMask = byte.MaxValue)
+        public static SearchNode MakeSyntheticStart(Point2D location, ConnectedTileSide startingSide, byte connectionMask)
         {
             return new SearchNode
             {
@@ -267,7 +273,7 @@ public static class ConnectedTilePlanner
                 EntryPointIndex = -1,
                 ExitPointIndex = -1,
                 SyntheticStartingSide = startingSide,
-                SyntheticConnectionMask = connectionMask,
+                StartingDirectionMask = connectionMask,
                 GScore = 0.0f,
                 Depth = 0
             };
@@ -294,8 +300,16 @@ public static class ConnectedTilePlanner
     }
 
     /// <summary>
-    /// Plans a connected path. A front seam direction mask lets a closed path
-    /// choose its starting side based on the connection direction at the seam.
+    /// Directions in which a connection keeps the same front/back facing as the
+    /// given path segment. Reversing travel swaps the meaning of the two sides.
+    /// </summary>
+    public static byte GetStartingDirectionMask(Point2D start, Point2D end) =>
+        Helpers.DirectionFromPoints(start, end) is Direction.NE or Direction.E or Direction.SE or Direction.S
+            ? (byte)0b11110000 : (byte)0b00001111;
+
+    /// <summary>
+    /// Plans a connected path. The starting side is relative to the first segment.
+    /// A front seam direction mask can override the facing of a closed path.
     /// An existing anchor replaces the corresponding endpoint and any cap there.
     /// </summary>
     public static ConnectedTilePlanResult Plan(ConnectedTileType type, IReadOnlyList<Point2D> path,
@@ -370,10 +384,18 @@ public static class ConnectedTilePlanner
         bool CanPlaceOnCell(Point2D cell) => isCellValid(cell) && (canPlaceOnCell == null || canPlaceOnCell(cell)) &&
             (!endAnchor.HasValue || !endAnchor.Value.Tile.Foundation.Contains(cell - endAnchor.Value.Location));
 
+        // A cap pointing the other way can turn immediately and put the rest of the
+        // cliff on the opposite side. Constrain the first join, leaving later turns free.
+        byte? startingDirectionMask = null;
+        if (closed && frontSeamDirectionMask is byte frontMask)
+            startingDirectionMask = startingSide == ConnectedTileSide.Front ? frontMask : (byte)~frontMask;
+        else if (!type.FrontOnly && !startAnchor.HasValue)
+            startingDirectionMask = GetStartingDirectionMask(origin, vertices[1]);
+
         Func<Point2D, bool> isPlacementCellValid = endAnchor.HasValue || canPlaceOnCell != null ? CanPlaceOnCell : isCellValid;
         var result = PlanPath(type, vertices, origin, startingSide, randomSeed, useEndPieces, closed,
-            isPlacementCellValid, frontSeamDirectionMask, startAnchor, endAnchor);
-        if (closed && frontSeamDirectionMask.HasValue && result.Status == ConnectedTilePlanStatus.SearchLimit)
+            isPlacementCellValid, startingDirectionMask, startAnchor, endAnchor);
+        if (closed && startingDirectionMask.HasValue && result.Status == ConnectedTilePlanStatus.SearchLimit)
         {
             // The same loop can be easier to close at a different vertex.
             // Keep the facing constraint and the original vertex used for elevation.
@@ -381,7 +403,7 @@ public static class ConnectedTilePlanner
             vertices[^1] = origin;
 
             var retry = PlanPath(type, vertices, origin, startingSide, randomSeed, useEndPieces, closed,
-                isPlacementCellValid, frontSeamDirectionMask, startAnchor, endAnchor);
+                isPlacementCellValid, startingDirectionMask, startAnchor, endAnchor);
             if (retry.IsSuccess)
                 return retry;
         }
@@ -391,7 +413,7 @@ public static class ConnectedTilePlanner
 
     private static ConnectedTilePlanResult PlanPath(ConnectedTileType type, ReadOnlySpan<Point2D> vertices,
         Point2D origin, ConnectedTileSide startingSide, int randomSeed, bool useEndPieces, bool closed,
-        Func<Point2D, bool> isCellValid, byte? frontSeamDirectionMask, ConnectedTileAnchor? startAnchor, ConnectedTileAnchor? endAnchor)
+        Func<Point2D, bool> isCellValid, byte? startingDirectionMask, ConnectedTileAnchor? startAnchor, ConnectedTileAnchor? endAnchor)
     {
         SearchTileCache searchTileCache = GetSearchTileCache(type);
         SearchTile[] linearTiles = searchTileCache.LinearTiles;
@@ -408,28 +430,29 @@ public static class ConnectedTilePlanner
         }
         else if (useStartingCap)
         {
-            frontier = MakeStartingEndingNodes(endingTiles, vertices[0], startingSide, isCellValid);
+            frontier = MakeStartingEndingNodes(endingTiles, vertices[0], startingSide, startingDirectionMask ?? byte.MaxValue, isCellValid);
             if (frontier.Count == 0)
             {
                 return ConnectedTilePlanResult.Failed(ConnectedTilePlanStatus.NoSolution,
                     "No compatible starting ending piece can be placed at the first vertex.");
             }
         }
-        else if (closed && frontSeamDirectionMask is byte frontMask)
+        else if (closed && startingDirectionMask is byte mask)
         {
-            // A loop can enter its first tile from either side of the seam. Use
-            // the actual connection direction to choose the entry side.
+            // A corner can straddle the seam. Entering from the opposite direction
+            // needs the opposite connection side to preserve the same facing.
+            var oppositeSide = startingSide == ConnectedTileSide.Front ? ConnectedTileSide.Back : ConnectedTileSide.Front;
             frontier = new List<SearchNode>
             {
-                SearchNode.MakeSyntheticStart(vertices[0], ConnectedTileSide.Front, frontMask),
-                SearchNode.MakeSyntheticStart(vertices[0], ConnectedTileSide.Back, (byte)~frontMask)
+                SearchNode.MakeSyntheticStart(vertices[0], startingSide, mask),
+                SearchNode.MakeSyntheticStart(vertices[0], oppositeSide, (byte)~mask)
             };
         }
         else
         {
             frontier = new List<SearchNode>
             {
-                SearchNode.MakeSyntheticStart(vertices[0], startingSide)
+                SearchNode.MakeSyntheticStart(vertices[0], startingSide, startingDirectionMask ?? byte.MaxValue)
             };
         }
 
@@ -716,7 +739,7 @@ public static class ConnectedTilePlanner
     }
 
     private static List<SearchNode> MakeStartingEndingNodes(SearchTile[] endingTiles,
-        Point2D origin, ConnectedTileSide startingSide, Func<Point2D, bool> isCellValid)
+        Point2D origin, ConnectedTileSide startingSide, byte startingDirectionMask, Func<Point2D, bool> isCellValid)
     {
         var nodes = new List<SearchNode>();
 
@@ -725,14 +748,14 @@ public static class ConnectedTilePlanner
             SearchTile searchTile = endingTiles[tileIndex];
             ConnectedTile endingTile = searchTile.Tile;
             TileConnectionPoint point = endingTile.ConnectionPoints[0];
-            if (point.Side != startingSide)
+            if (point.Side != startingSide || (point.ConnectionMask & startingDirectionMask) == 0)
                 continue;
 
             Point2D location = origin - point.CoordinateOffset;
             if (!CanPlaceFoundation(null, searchTile, location, isCellValid))
                 continue;
 
-            nodes.Add(new SearchNode(null, searchTile, location, -1, 0, 0.0f));
+            nodes.Add(new SearchNode(null, searchTile, location, -1, 0, 0.0f) { StartingDirectionMask = startingDirectionMask });
         }
 
         return nodes;
