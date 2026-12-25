@@ -16,10 +16,8 @@ namespace TSMapEditor.UI.Windows.TerrainGenerator;
 /// A panel that allows the user to customize how the terrain 
 /// generator places overlay on the map.
 /// </summary>
-public class TerrainGeneratorOverlayGroupsPanel : EditorPanel
+public class TerrainGeneratorOverlayGroupsPanel : TerrainGeneratorGroupsPanel
 {
-    private const int MaxOverlayGroupCount = 8;
-
     public TerrainGeneratorOverlayGroupsPanel(WindowManager windowManager, Map map) : base(windowManager)
     {
         this.map = map;
@@ -27,89 +25,43 @@ public class TerrainGeneratorOverlayGroupsPanel : EditorPanel
 
     private readonly Map map;
 
-    private EditorTextBox[] overlayNames;
-    private EditorTextBox[] frameIndices;
-    private EditorNumberTextBox[] overlayGroupOpenChances;
-    private EditorNumberTextBox[] overlayGroupOccupiedChances;
+    private readonly EditorTextBox[] overlayNames = new EditorTextBox[MaxGroupCount];
+    private readonly EditorTextBox[] frameIndices = new EditorTextBox[MaxGroupCount];
 
-    public override void Initialize()
+    protected override EditorTextBox AddGroupInputs(int index, int y, int right)
     {
-        overlayNames = new EditorTextBox[MaxOverlayGroupCount];
-        frameIndices = new EditorTextBox[MaxOverlayGroupCount];
-        overlayGroupOpenChances = new EditorNumberTextBox[MaxOverlayGroupCount];
-        overlayGroupOccupiedChances = new EditorNumberTextBox[MaxOverlayGroupCount];
+        var lblOverlayType = new XNALabel(WindowManager);
+        lblOverlayType.Name = nameof(lblOverlayType) + index;
+        lblOverlayType.X = Constants.UIEmptySideSpace;
+        lblOverlayType.Y = y;
+        lblOverlayType.FontIndex = Constants.UIBoldFont;
+        lblOverlayType.Text = string.Format(Translate(this, "OverlayNameType", "Overlay Type Name (Group #{0})"), index + 1);
+        ContentPanel.AddChild(lblOverlayType);
 
-        int y = Constants.UIEmptyTopSpace;
+        var selOverlayType = new EditorTextBox(WindowManager);
+        selOverlayType.Name = nameof(selOverlayType) + index;
+        selOverlayType.X = lblOverlayType.X;
+        selOverlayType.Y = lblOverlayType.Bottom + Constants.UIVerticalSpacing;
+        selOverlayType.Width = 220;
+        ContentPanel.AddChild(selOverlayType);
+        overlayNames[index] = selOverlayType;
 
-        for (int i = 0; i < MaxOverlayGroupCount; i++)
-        {
-            var lblOverlayType = new XNALabel(WindowManager);
-            lblOverlayType.Name = nameof(lblOverlayType) + i;
-            lblOverlayType.X = Constants.UIEmptySideSpace;
-            lblOverlayType.Y = y;
-            lblOverlayType.FontIndex = Constants.UIBoldFont;
-            lblOverlayType.Text = string.Format(Translate(this, "OverlayNameType", "Overlay Type Name (Group #{0})"), i + 1);
-            AddChild(lblOverlayType);
+        var lblFrameIndices = new XNALabel(WindowManager);
+        lblFrameIndices.Name = nameof(lblFrameIndices) + index;
+        lblFrameIndices.X = selOverlayType.Right + Constants.UIHorizontalSpacing;
+        lblFrameIndices.Y = lblOverlayType.Y;
+        lblFrameIndices.Text = Translate(this, "OverlayIndices", "Indexes of frames to place (leave blank for all)");
+        ContentPanel.AddChild(lblFrameIndices);
 
-            var selOverlayType = new EditorTextBox(WindowManager);
-            selOverlayType.Name = nameof(selOverlayType) + i;
-            selOverlayType.X = lblOverlayType.X;
-            selOverlayType.Y = lblOverlayType.Bottom + Constants.UIVerticalSpacing;
-            selOverlayType.Width = 200;
-            AddChild(selOverlayType);
-            overlayNames[i] = selOverlayType;
+        var tbFrameIndices = new EditorTextBox(WindowManager);
+        tbFrameIndices.Name = nameof(tbFrameIndices) + index;
+        tbFrameIndices.X = lblFrameIndices.X;
+        tbFrameIndices.Y = selOverlayType.Y;
+        tbFrameIndices.Width = right - tbFrameIndices.X;
+        ContentPanel.AddChild(tbFrameIndices);
+        frameIndices[index] = tbFrameIndices;
 
-            var lblFrameIndices = new XNALabel(WindowManager);
-            lblFrameIndices.Name = nameof(lblFrameIndices) + i;
-            lblFrameIndices.X = selOverlayType.Right + Constants.UIHorizontalSpacing;
-            lblFrameIndices.Y = lblOverlayType.Y;
-            lblFrameIndices.Text = Translate(this, "OverlayIndices", "Indexes of frames to place (leave blank for all)");
-            AddChild(lblFrameIndices);
-
-            var tbFrameIndices = new EditorTextBox(WindowManager);
-            tbFrameIndices.Name = nameof(selOverlayType) + i;
-            tbFrameIndices.X = lblFrameIndices.X;
-            tbFrameIndices.Y = selOverlayType.Y;
-            tbFrameIndices.Width = 280;
-            AddChild(tbFrameIndices);
-            frameIndices[i] = tbFrameIndices;
-
-            var lblOpenChance = new XNALabel(WindowManager);
-            lblOpenChance.Name = nameof(lblOpenChance) + i;
-            lblOpenChance.X = tbFrameIndices.Right + Constants.UIHorizontalSpacing;
-            lblOpenChance.Y = lblOverlayType.Y;
-            lblOpenChance.Text = Translate(this, "OpenCellChance", "Open cell chance:");
-            AddChild(lblOpenChance);
-
-            var tbOpenChance = new EditorNumberTextBox(WindowManager);
-            tbOpenChance.Name = nameof(tbOpenChance) + i;
-            tbOpenChance.X = lblOpenChance.X;
-            tbOpenChance.Y = selOverlayType.Y;
-            tbOpenChance.AllowDecimals = true;
-            tbOpenChance.Width = 120;
-            AddChild(tbOpenChance);
-            overlayGroupOpenChances[i] = tbOpenChance;
-
-            var lblOccupiedChance = new XNALabel(WindowManager);
-            lblOccupiedChance.Name = nameof(lblOccupiedChance) + i;
-            lblOccupiedChance.X = tbOpenChance.Right + Constants.UIHorizontalSpacing;
-            lblOccupiedChance.Y = lblOpenChance.Y;
-            lblOccupiedChance.Text = Translate(this, "OccupiedCellChance", "Occupied cell chance:");
-            AddChild(lblOccupiedChance);
-
-            var tbOccupiedChance = new EditorNumberTextBox(WindowManager);
-            tbOccupiedChance.Name = nameof(tbOpenChance) + i;
-            tbOccupiedChance.X = lblOccupiedChance.X;
-            tbOccupiedChance.Y = selOverlayType.Y;
-            tbOccupiedChance.AllowDecimals = true;
-            tbOccupiedChance.Width = Width - tbOccupiedChance.X - Constants.UIEmptySideSpace;
-            AddChild(tbOccupiedChance);
-            overlayGroupOccupiedChances[i] = tbOccupiedChance;
-
-            y = tbOccupiedChance.Bottom + Constants.UIEmptyTopSpace;
-        }
-
-        base.Initialize();
+        return tbFrameIndices;
     }
 
     public List<TerrainGeneratorOverlayGroup> GetOverlayGroups()
@@ -153,8 +105,8 @@ public class TerrainGeneratorOverlayGroupsPanel : EditorPanel
             }
 
             var overlayGroup = new TerrainGeneratorOverlayGroup(overlayType, frameIndexes,
-                overlayGroupOpenChances[i].DoubleValue,
-                overlayGroupOccupiedChances[i].DoubleValue);
+                OpenChances[i].DoubleValue,
+                OccupiedChances[i].DoubleValue);
 
             overlayGroups.Add(overlayGroup);
         }
@@ -164,7 +116,7 @@ public class TerrainGeneratorOverlayGroupsPanel : EditorPanel
 
     public void LoadConfig(TerrainGeneratorConfiguration configuration)
     {
-        for (int i = 0; i < configuration.OverlayGroups.Count && i < MaxOverlayGroupCount; i++)
+        for (int i = 0; i < configuration.OverlayGroups.Count && i < MaxGroupCount; i++)
         {
             var overlayGroup = configuration.OverlayGroups[i];
 
@@ -175,16 +127,16 @@ public class TerrainGeneratorOverlayGroupsPanel : EditorPanel
             else
                 frameIndices[i].Text = string.Join(",", overlayGroup.FrameIndices.Select(index => index.ToString(CultureInfo.InvariantCulture)));
 
-            overlayGroupOpenChances[i].DoubleValue = overlayGroup.OpenChance;
-            overlayGroupOccupiedChances[i].DoubleValue = overlayGroup.OverlapChance;
+            OpenChances[i].DoubleValue = overlayGroup.OpenChance;
+            OccupiedChances[i].DoubleValue = overlayGroup.OverlapChance;
         }
 
         for (int i = configuration.OverlayGroups.Count; i < overlayNames.Length; i++)
         {
             overlayNames[i].Text = string.Empty;
             frameIndices[i].Text = string.Empty;
-            overlayGroupOpenChances[i].DoubleValue = 0.0;
-            overlayGroupOccupiedChances[i].DoubleValue = 0.0;
+            OpenChances[i].DoubleValue = 0.0;
+            OccupiedChances[i].DoubleValue = 0.0;
         }
     }
 }

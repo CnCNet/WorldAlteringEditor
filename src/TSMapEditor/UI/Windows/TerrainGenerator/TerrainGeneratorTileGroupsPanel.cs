@@ -17,10 +17,8 @@ namespace TSMapEditor.UI.Windows.TerrainGenerator;
 /// A panel that allows the user to customize how the terrain 
 /// generator places terrain tiles on the map.
 /// </summary>
-public class TerrainGeneratorTileGroupsPanel : EditorPanel
+public class TerrainGeneratorTileGroupsPanel : TerrainGeneratorGroupsPanel
 {
-    private const int MaxTileGroupCount = 8;
-
     public TerrainGeneratorTileGroupsPanel(WindowManager windowManager, Map map) : base(windowManager)
     {
         this.map = map;
@@ -28,10 +26,8 @@ public class TerrainGeneratorTileGroupsPanel : EditorPanel
 
     private readonly Map map;
 
-    private EditorPopUpSelector[] tileSetSelectors;
-    private EditorTextBox[] tileIndices;
-    private EditorNumberTextBox[] tileGroupOpenChances;
-    private EditorNumberTextBox[] tileGroupOccupiedChances;
+    private readonly EditorPopUpSelector[] tileSetSelectors = new EditorPopUpSelector[MaxGroupCount];
+    private readonly EditorTextBox[] tileIndices = new EditorTextBox[MaxGroupCount];
 
     private SelectTileSetWindow selectTileSetWindow;
 
@@ -39,87 +35,48 @@ public class TerrainGeneratorTileGroupsPanel : EditorPanel
 
     public override void Initialize()
     {
-        tileSetSelectors = new EditorPopUpSelector[MaxTileGroupCount];
-        tileIndices = new EditorTextBox[MaxTileGroupCount];
-        tileGroupOpenChances = new EditorNumberTextBox[MaxTileGroupCount];
-        tileGroupOccupiedChances = new EditorNumberTextBox[MaxTileGroupCount];
-
         selectTileSetWindow = new SelectTileSetWindow(WindowManager, map);
         var tileSetDarkeningPanel = DarkeningPanel.InitializeAndAddToParentControlWithChild(WindowManager, Parent.Parent, selectTileSetWindow);
         tileSetDarkeningPanel.Hidden += TileSetDarkeningPanel_Hidden;
 
-        int y = Constants.UIEmptyTopSpace;
-
-        for (int i = 0; i < MaxTileGroupCount; i++)
-        {
-            var lblTileSet = new XNALabel(WindowManager);
-            lblTileSet.Name = nameof(lblTileSet) + i;
-            lblTileSet.X = Constants.UIEmptySideSpace;
-            lblTileSet.Y = y;
-            lblTileSet.FontIndex = Constants.UIBoldFont;
-            lblTileSet.Text = string.Format(Translate(this, "TileSetGroups", "Tile Set (Group #{0})"), i + 1);
-            AddChild(lblTileSet);
-
-            var selTileSet = new EditorPopUpSelector(WindowManager);
-            selTileSet.Name = nameof(selTileSet) + i;
-            selTileSet.X = lblTileSet.X;
-            selTileSet.Y = lblTileSet.Bottom + Constants.UIVerticalSpacing;
-            selTileSet.Width = 200;
-            AddChild(selTileSet);
-            tileSetSelectors[i] = selTileSet;
-            selTileSet.LeftClick += SelTileSet_LeftClick;
-
-            var lblTileIndices = new XNALabel(WindowManager);
-            lblTileIndices.Name = nameof(lblTileIndices) + i;
-            lblTileIndices.X = selTileSet.Right + Constants.UIHorizontalSpacing;
-            lblTileIndices.Y = lblTileSet.Y;
-            lblTileIndices.Text = Translate(this, "TileSetIndices", "Indexes of tiles to place (leave blank for all)");
-            AddChild(lblTileIndices);
-
-            var tbTileIndices = new EditorTextBox(WindowManager);
-            tbTileIndices.Name = nameof(selTileSet) + i;
-            tbTileIndices.X = lblTileIndices.X;
-            tbTileIndices.Y = selTileSet.Y;
-            tbTileIndices.Width = 280;
-            AddChild(tbTileIndices);
-            tileIndices[i] = tbTileIndices;
-
-            var lblOpenChance = new XNALabel(WindowManager);
-            lblOpenChance.Name = nameof(lblOpenChance) + i;
-            lblOpenChance.X = tbTileIndices.Right + Constants.UIHorizontalSpacing;
-            lblOpenChance.Y = lblTileSet.Y;
-            lblOpenChance.Text = Translate(this, "OpenCellChance", "Open cell chance:");
-            AddChild(lblOpenChance);
-
-            var tbOpenChance = new EditorNumberTextBox(WindowManager);
-            tbOpenChance.Name = nameof(tbOpenChance) + i;
-            tbOpenChance.X = lblOpenChance.X;
-            tbOpenChance.Y = selTileSet.Y;
-            tbOpenChance.AllowDecimals = true;
-            tbOpenChance.Width = 120;
-            AddChild(tbOpenChance);
-            tileGroupOpenChances[i] = tbOpenChance;
-
-            var lblOccupiedChance = new XNALabel(WindowManager);
-            lblOccupiedChance.Name = nameof(lblOccupiedChance) + i;
-            lblOccupiedChance.X = tbOpenChance.Right + Constants.UIHorizontalSpacing;
-            lblOccupiedChance.Y = lblOpenChance.Y;
-            lblOccupiedChance.Text = Translate(this, "OccupiedCellChance", "Occupied cell chance:");
-            AddChild(lblOccupiedChance);
-
-            var tbOccupiedChance = new EditorNumberTextBox(WindowManager);
-            tbOccupiedChance.Name = nameof(tbOpenChance) + i;
-            tbOccupiedChance.X = lblOccupiedChance.X;
-            tbOccupiedChance.Y = selTileSet.Y;
-            tbOccupiedChance.AllowDecimals = true;
-            tbOccupiedChance.Width = Width - tbOccupiedChance.X - Constants.UIEmptySideSpace;
-            AddChild(tbOccupiedChance);
-            tileGroupOccupiedChances[i] = tbOccupiedChance;
-
-            y = tbOccupiedChance.Bottom + Constants.UIEmptyTopSpace;
-        }
-
         base.Initialize();
+    }
+
+    protected override EditorTextBox AddGroupInputs(int index, int y, int right)
+    {
+        var lblTileSet = new XNALabel(WindowManager);
+        lblTileSet.Name = nameof(lblTileSet) + index;
+        lblTileSet.X = Constants.UIEmptySideSpace;
+        lblTileSet.Y = y;
+        lblTileSet.FontIndex = Constants.UIBoldFont;
+        lblTileSet.Text = string.Format(Translate(this, "TileSetGroups", "Tile Set (Group #{0})"), index + 1);
+        ContentPanel.AddChild(lblTileSet);
+
+        var selTileSet = new EditorPopUpSelector(WindowManager);
+        selTileSet.Name = nameof(selTileSet) + index;
+        selTileSet.X = lblTileSet.X;
+        selTileSet.Y = lblTileSet.Bottom + Constants.UIVerticalSpacing;
+        selTileSet.Width = 220;
+        ContentPanel.AddChild(selTileSet);
+        tileSetSelectors[index] = selTileSet;
+        selTileSet.LeftClick += SelTileSet_LeftClick;
+
+        var lblTileIndices = new XNALabel(WindowManager);
+        lblTileIndices.Name = nameof(lblTileIndices) + index;
+        lblTileIndices.X = selTileSet.Right + Constants.UIHorizontalSpacing;
+        lblTileIndices.Y = lblTileSet.Y;
+        lblTileIndices.Text = Translate(this, "TileSetIndices", "Indexes of tiles to place (leave blank for all)");
+        ContentPanel.AddChild(lblTileIndices);
+
+        var tbTileIndices = new EditorTextBox(WindowManager);
+        tbTileIndices.Name = nameof(tbTileIndices) + index;
+        tbTileIndices.X = lblTileIndices.X;
+        tbTileIndices.Y = selTileSet.Y;
+        tbTileIndices.Width = right - tbTileIndices.X;
+        ContentPanel.AddChild(tbTileIndices);
+        tileIndices[index] = tbTileIndices;
+
+        return tbTileIndices;
     }
 
     private void TileSetDarkeningPanel_Hidden(object sender, EventArgs e)
@@ -168,8 +125,8 @@ public class TerrainGeneratorTileGroupsPanel : EditorPanel
             }
 
             var tileGroup = new TerrainGeneratorTileGroup(tileSet, tileIndexesInSet,
-                tileGroupOpenChances[i].DoubleValue,
-                tileGroupOccupiedChances[i].DoubleValue);
+                OpenChances[i].DoubleValue,
+                OccupiedChances[i].DoubleValue);
 
             tileGroups.Add(tileGroup);
         }
@@ -179,7 +136,7 @@ public class TerrainGeneratorTileGroupsPanel : EditorPanel
 
     public void LoadConfig(TerrainGeneratorConfiguration configuration)
     {
-        for (int i = 0; i < configuration.TileGroups.Count && i < MaxTileGroupCount; i++)
+        for (int i = 0; i < configuration.TileGroups.Count && i < MaxGroupCount; i++)
         {
             var tileGroup = configuration.TileGroups[i];
 
@@ -191,8 +148,8 @@ public class TerrainGeneratorTileGroupsPanel : EditorPanel
             else
                 tileIndices[i].Text = string.Join(",", tileGroup.TileIndicesInSet.Select(index => index.ToString(CultureInfo.InvariantCulture)));
 
-            tileGroupOpenChances[i].DoubleValue = tileGroup.OpenChance;
-            tileGroupOccupiedChances[i].DoubleValue = tileGroup.OverlapChance;
+            OpenChances[i].DoubleValue = tileGroup.OpenChance;
+            OccupiedChances[i].DoubleValue = tileGroup.OverlapChance;
         }
 
         for (int i = configuration.TileGroups.Count; i < tileSetSelectors.Length; i++)
@@ -200,8 +157,8 @@ public class TerrainGeneratorTileGroupsPanel : EditorPanel
             tileSetSelectors[i].Text = string.Empty;
             tileSetSelectors[i].Tag = null;
             tileIndices[i].Text = string.Empty;
-            tileGroupOpenChances[i].DoubleValue = 0.0;
-            tileGroupOccupiedChances[i].DoubleValue = 0.0;
+            OpenChances[i].DoubleValue = 0.0;
+            OccupiedChances[i].DoubleValue = 0.0;
         }
     }
 }

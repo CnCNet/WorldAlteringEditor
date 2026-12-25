@@ -14,10 +14,8 @@ namespace TSMapEditor.UI.Windows.TerrainGenerator;
 /// A panel that allows the user to customize how the terrain 
 /// generator places terrain types on the map.
 /// </summary>
-public class TerrainGeneratorTerrainTypeGroupsPanel : EditorPanel
+public class TerrainGeneratorTerrainTypeGroupsPanel : TerrainGeneratorGroupsPanel
 {
-    private const int MaxTerrainTypeGroupCount = 8;
-
     public TerrainGeneratorTerrainTypeGroupsPanel(WindowManager windowManager, Map map) : base(windowManager)
     {
         this.map = map;
@@ -25,74 +23,27 @@ public class TerrainGeneratorTerrainTypeGroupsPanel : EditorPanel
 
     private readonly Map map;
 
-    private EditorTextBox[] terrainTypeTextBoxes;
-    private EditorNumberTextBox[] terrainTypeOpenChances;
-    private EditorNumberTextBox[] terrainTypeOccupiedChances;
+    private readonly EditorTextBox[] terrainTypeTextBoxes = new EditorTextBox[MaxGroupCount];
 
-    public override void Initialize()
+    protected override EditorTextBox AddGroupInputs(int index, int y, int right)
     {
-        terrainTypeTextBoxes = new EditorTextBox[MaxTerrainTypeGroupCount];
-        terrainTypeOpenChances = new EditorNumberTextBox[MaxTerrainTypeGroupCount];
-        terrainTypeOccupiedChances = new EditorNumberTextBox[MaxTerrainTypeGroupCount];
+        var lblTerrainTypes = new XNALabel(WindowManager);
+        lblTerrainTypes.Name = nameof(lblTerrainTypes) + index;
+        lblTerrainTypes.X = Constants.UIEmptySideSpace;
+        lblTerrainTypes.Y = y;
+        lblTerrainTypes.FontIndex = Constants.UIBoldFont;
+        lblTerrainTypes.Text = string.Format(Translate(this, "TerrainTypeGroups", "Terrain Types (Group #{0})"), index + 1);
+        ContentPanel.AddChild(lblTerrainTypes);
 
-        int y = Constants.UIEmptyTopSpace;
+        var tbTerrainTypes = new EditorTextBox(WindowManager);
+        tbTerrainTypes.Name = nameof(tbTerrainTypes) + index;
+        tbTerrainTypes.X = lblTerrainTypes.X;
+        tbTerrainTypes.Y = lblTerrainTypes.Bottom + Constants.UIVerticalSpacing;
+        tbTerrainTypes.Width = right - tbTerrainTypes.X;
+        ContentPanel.AddChild(tbTerrainTypes);
+        terrainTypeTextBoxes[index] = tbTerrainTypes;
 
-        for (int i = 0; i < MaxTerrainTypeGroupCount; i++)
-        {
-            var lblTerrainTypes = new XNALabel(WindowManager);
-            lblTerrainTypes.Name = nameof(lblTerrainTypes) + i;
-            lblTerrainTypes.X = Constants.UIEmptySideSpace;
-            lblTerrainTypes.Y = y;
-            lblTerrainTypes.FontIndex = Constants.UIBoldFont;
-            lblTerrainTypes.Text = string.Format(Translate(this, "TerrainTypeGroups", "Terrain Types (Group #{0})"), i + 1);
-            AddChild(lblTerrainTypes);
-
-            var tbTerrainTypes = new EditorTextBox(WindowManager);
-            tbTerrainTypes.Name = nameof(tbTerrainTypes) + i;
-            tbTerrainTypes.X = lblTerrainTypes.X;
-            tbTerrainTypes.Y = lblTerrainTypes.Bottom + Constants.UIVerticalSpacing;
-            tbTerrainTypes.Width = (Width - 272) - tbTerrainTypes.X - Constants.UIEmptySideSpace;
-            AddChild(tbTerrainTypes);
-            terrainTypeTextBoxes[i] = tbTerrainTypes;
-
-            var lblOpenChance = new XNALabel(WindowManager);
-            lblOpenChance.Name = nameof(lblOpenChance) + i;
-            lblOpenChance.X = tbTerrainTypes.Right + Constants.UIHorizontalSpacing;
-            lblOpenChance.Y = lblTerrainTypes.Y;
-            lblOpenChance.Text = Translate(this, "OpenCelLChance", "Open cell chance:");
-            AddChild(lblOpenChance);
-
-            var tbOpenChance = new EditorNumberTextBox(WindowManager);
-            tbOpenChance.Name = nameof(tbOpenChance) + i;
-            tbOpenChance.X = lblOpenChance.X;
-            tbOpenChance.Y = tbTerrainTypes.Y;
-            tbOpenChance.AllowDecimals = true;
-            tbOpenChance.Width = 130;
-            AddChild(tbOpenChance);
-            terrainTypeOpenChances[i] = tbOpenChance;
-
-            var lblOccupiedChance = new XNALabel(WindowManager);
-            lblOccupiedChance.Name = nameof(lblOccupiedChance) + i;
-            lblOccupiedChance.X = tbOpenChance.Right + Constants.UIHorizontalSpacing;
-            lblOccupiedChance.Y = lblOpenChance.Y;
-            lblOccupiedChance.Text = Translate(this, "OccupiedCellChance", "Occupied cell chance:");
-            AddChild(lblOccupiedChance);
-
-            var tbOccupiedChance = new EditorNumberTextBox(WindowManager);
-            tbOccupiedChance.Name = nameof(tbOpenChance) + i;
-            tbOccupiedChance.X = lblOccupiedChance.X;
-            tbOccupiedChance.Y = tbTerrainTypes.Y;
-            tbOccupiedChance.AllowDecimals = true;
-            tbOccupiedChance.Width = 130;
-            AddChild(tbOccupiedChance);
-            terrainTypeOccupiedChances[i] = tbOccupiedChance;
-
-            y = tbOccupiedChance.Bottom + Constants.UIEmptyTopSpace;
-        }
-
-        Height = y + Constants.UIEmptyBottomSpace;
-
-        base.Initialize();
+        return tbTerrainTypes;
     }
 
     public List<TerrainGeneratorTerrainTypeGroup> GetTerrainTypeGroups()
@@ -123,8 +74,8 @@ public class TerrainGeneratorTerrainTypeGroupsPanel : EditorPanel
             }
 
             var terrainTypeGroup = new TerrainGeneratorTerrainTypeGroup(terrainTypes,
-                terrainTypeOpenChances[i].DoubleValue,
-                terrainTypeOccupiedChances[i].DoubleValue);
+                OpenChances[i].DoubleValue,
+                OccupiedChances[i].DoubleValue);
 
             terrainTypeGroups.Add(terrainTypeGroup);
         }
@@ -134,20 +85,20 @@ public class TerrainGeneratorTerrainTypeGroupsPanel : EditorPanel
 
     public void LoadConfig(TerrainGeneratorConfiguration configuration)
     {
-        for (int i = 0; i < configuration.TerrainTypeGroups.Count && i < MaxTerrainTypeGroupCount; i++)
+        for (int i = 0; i < configuration.TerrainTypeGroups.Count && i < MaxGroupCount; i++)
         {
             var ttGroup = configuration.TerrainTypeGroups[i];
 
             terrainTypeTextBoxes[i].Text = string.Join(",", ttGroup.TerrainTypes.Select(tt => tt.ININame));
-            terrainTypeOpenChances[i].DoubleValue = ttGroup.OpenChance;
-            terrainTypeOccupiedChances[i].DoubleValue = ttGroup.OverlapChance;
+            OpenChances[i].DoubleValue = ttGroup.OpenChance;
+            OccupiedChances[i].DoubleValue = ttGroup.OverlapChance;
         }
 
         for (int i = configuration.TerrainTypeGroups.Count; i < terrainTypeTextBoxes.Length; i++)
         {
             terrainTypeTextBoxes[i].Text = string.Empty;
-            terrainTypeOpenChances[i].DoubleValue = 0.0;
-            terrainTypeOccupiedChances[i].DoubleValue = 0.0;
+            OpenChances[i].DoubleValue = 0.0;
+            OccupiedChances[i].DoubleValue = 0.0;
         }
     }
 }

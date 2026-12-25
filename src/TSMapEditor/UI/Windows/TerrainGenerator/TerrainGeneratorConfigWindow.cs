@@ -39,11 +39,11 @@ public class TerrainGeneratorConfigWindow : EditorWindow
 
     private XNADropDown ddPresets;
 
-    private XNAPanel[] panels;
+    private TerrainGeneratorGroupsPanel[] panels;
 
     public override void Initialize()
     {
-        Width = 820;
+        Width = 840;
         Name = nameof(TerrainGeneratorConfigWindow);
 
         var lblHeader = new XNALabel(WindowManager);
@@ -103,7 +103,6 @@ public class TerrainGeneratorConfigWindow : EditorWindow
         tabControl.Name = nameof(tabControl);
         tabControl.X = Constants.UIEmptySideSpace;
         tabControl.Y = ddPresets.Bottom + Constants.UIEmptyTopSpace;
-        tabControl.Width = Width;
         tabControl.Height = idleTexture.Height;
         tabControl.FontIndex = Constants.UIBoldFont;
         tabControl.AddTab(Translate(this, "Tabs.TerrainTypes", "Terrain Types"), idleTexture, selectedTexture);
@@ -111,49 +110,31 @@ public class TerrainGeneratorConfigWindow : EditorWindow
         tabControl.AddTab(Translate(this, "Tabs.Overlays", "Overlays"), idleTexture, selectedTexture);
         tabControl.AddTab(Translate(this, "Tabs.Smudges", "Smudges"), idleTexture, selectedTexture);
         AddChild(tabControl);
-        tabControl.SelectedIndexChanged += (s, e) => { HideAllPanels(); panels[tabControl.SelectedTabIndex].Enable(); };
 
-        panels = new XNAPanel[4];
+        terrainTypeGroupsPanel = new TerrainGeneratorTerrainTypeGroupsPanel(WindowManager, map) { Name = nameof(terrainTypeGroupsPanel) };
+        tileGroupsPanel = new TerrainGeneratorTileGroupsPanel(WindowManager, map) { Name = nameof(tileGroupsPanel) };
+        overlayGroupsPanel = new TerrainGeneratorOverlayGroupsPanel(WindowManager, map) { Name = nameof(overlayGroupsPanel) };
+        smudgeGroupsPanel = new TerrainGeneratorSmudgeGroupsPanel(WindowManager, map) { Name = nameof(smudgeGroupsPanel) };
 
-        terrainTypeGroupsPanel = new TerrainGeneratorTerrainTypeGroupsPanel(WindowManager, map);
-        terrainTypeGroupsPanel.Name = nameof(terrainTypeGroupsPanel);
-        terrainTypeGroupsPanel.X = Constants.UIEmptySideSpace;
-        terrainTypeGroupsPanel.Y = tabControl.Bottom + 1;
-        terrainTypeGroupsPanel.Width = Width - Constants.UIEmptySideSpace * 2;
-        AddChild(terrainTypeGroupsPanel);
-        panels[0] = terrainTypeGroupsPanel;
+        panels = [terrainTypeGroupsPanel, tileGroupsPanel, overlayGroupsPanel, smudgeGroupsPanel];
 
-        tileGroupsPanel = new TerrainGeneratorTileGroupsPanel(WindowManager, map);
-        tileGroupsPanel.Name = nameof(tileGroupsPanel);
-        tileGroupsPanel.X = terrainTypeGroupsPanel.X;
-        tileGroupsPanel.Y = terrainTypeGroupsPanel.Y;
-        tileGroupsPanel.Width = terrainTypeGroupsPanel.Width;
-        tileGroupsPanel.Height = terrainTypeGroupsPanel.Height;
-        AddChild(tileGroupsPanel);
-        panels[1] = tileGroupsPanel;
+        foreach (var panel in panels)
+        {
+            panel.X = Constants.UIEmptySideSpace;
+            panel.Y = tabControl.Bottom + 1;
+            panel.Width = Width - Constants.UIEmptySideSpace * 2;
+            AddChild(panel);
+        }
 
-        overlayGroupsPanel = new TerrainGeneratorOverlayGroupsPanel(WindowManager, map);
-        overlayGroupsPanel.Name = nameof(overlayGroupsPanel);
-        overlayGroupsPanel.X = terrainTypeGroupsPanel.X;
-        overlayGroupsPanel.Y = terrainTypeGroupsPanel.Y;
-        overlayGroupsPanel.Width = terrainTypeGroupsPanel.Width;
-        overlayGroupsPanel.Height = terrainTypeGroupsPanel.Height;
-        AddChild(overlayGroupsPanel);
-        panels[2] = overlayGroupsPanel;
+        tabControl.SelectedIndexChanged += (s, e) =>
+        {
+            foreach (var panel in panels)
+                panel.Disable();
 
-        smudgeGroupsPanel = new TerrainGeneratorSmudgeGroupsPanel(WindowManager, map);
-        smudgeGroupsPanel.Name = nameof(smudgeGroupsPanel);
-        smudgeGroupsPanel.X = terrainTypeGroupsPanel.X;
-        smudgeGroupsPanel.Y = terrainTypeGroupsPanel.Y;
-        smudgeGroupsPanel.Width = terrainTypeGroupsPanel.Width;
-        smudgeGroupsPanel.Height = terrainTypeGroupsPanel.Height;
-        AddChild(smudgeGroupsPanel);
-        panels[3] = smudgeGroupsPanel;
-
-        HideAllPanels();
+            panels[tabControl.SelectedTabIndex].Enable();
+        };
 
         tabControl.SelectedTabIndex = 0;
-        panels[0].Enable();
 
         var btnApply = new EditorButton(WindowManager);
         btnApply.Name = nameof(btnApply);
@@ -234,15 +215,6 @@ public class TerrainGeneratorConfigWindow : EditorWindow
                 Translate(this, "SavePresetFailure.Title", "Failed to save presets"),
                 Translate(this, "SavePresetFailure.Description", "Failed to save terrain generator presets. Please see the map editor logfile for details."),
                 MessageBoxButtons.OK);
-        }
-    }
-
-    private void HideAllPanels()
-    {
-        for (int i = 0; i < panels.Length; i++)
-        {
-            if (panels[i] != null)
-                panels[i].Disable();
         }
     }
 
@@ -353,6 +325,9 @@ public class TerrainGeneratorConfigWindow : EditorWindow
         tileGroupsPanel.LoadConfig(configuration);
         overlayGroupsPanel.LoadConfig(configuration);
         smudgeGroupsPanel.LoadConfig(configuration);
+
+        foreach (var panel in panels)
+            panel.ScrollToTop();
     }
 
     private TerrainGeneratorConfiguration GatherConfiguration(string name)

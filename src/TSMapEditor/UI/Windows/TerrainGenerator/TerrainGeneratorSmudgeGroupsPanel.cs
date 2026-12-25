@@ -14,10 +14,8 @@ namespace TSMapEditor.UI.Windows.TerrainGenerator;
 /// A panel that allows the user to customize how the terrain 
 /// generator places smudges on the map.
 /// </summary>
-public class TerrainGeneratorSmudgeGroupsPanel : EditorPanel
+public class TerrainGeneratorSmudgeGroupsPanel : TerrainGeneratorGroupsPanel
 {
-    private const int MaxSmudgeTypeGroupCount = 8;
-
     public TerrainGeneratorSmudgeGroupsPanel(WindowManager windowManager, Map map) : base(windowManager)
     {
         this.map = map;
@@ -25,72 +23,27 @@ public class TerrainGeneratorSmudgeGroupsPanel : EditorPanel
 
     private readonly Map map;
 
-    private EditorTextBox[] smudgeTypeTextBoxes;
-    private EditorNumberTextBox[] smudgeTypeOpenChances;
-    private EditorNumberTextBox[] smudgeTypeOccupiedChances;
+    private readonly EditorTextBox[] smudgeTypeTextBoxes = new EditorTextBox[MaxGroupCount];
 
-    public override void Initialize()
+    protected override EditorTextBox AddGroupInputs(int index, int y, int right)
     {
-        smudgeTypeTextBoxes = new EditorTextBox[MaxSmudgeTypeGroupCount];
-        smudgeTypeOpenChances = new EditorNumberTextBox[MaxSmudgeTypeGroupCount];
-        smudgeTypeOccupiedChances = new EditorNumberTextBox[MaxSmudgeTypeGroupCount];
+        var lblSmudgeTypes = new XNALabel(WindowManager);
+        lblSmudgeTypes.Name = nameof(lblSmudgeTypes) + index;
+        lblSmudgeTypes.X = Constants.UIEmptySideSpace;
+        lblSmudgeTypes.Y = y;
+        lblSmudgeTypes.FontIndex = Constants.UIBoldFont;
+        lblSmudgeTypes.Text = string.Format(Translate(this, "SmudgeType", "Smudge Types (Group #{0})"), index + 1);
+        ContentPanel.AddChild(lblSmudgeTypes);
 
-        int y = Constants.UIEmptyTopSpace;
+        var tbSmudgeTypes = new EditorTextBox(WindowManager);
+        tbSmudgeTypes.Name = nameof(tbSmudgeTypes) + index;
+        tbSmudgeTypes.X = lblSmudgeTypes.X;
+        tbSmudgeTypes.Y = lblSmudgeTypes.Bottom + Constants.UIVerticalSpacing;
+        tbSmudgeTypes.Width = right - tbSmudgeTypes.X;
+        ContentPanel.AddChild(tbSmudgeTypes);
+        smudgeTypeTextBoxes[index] = tbSmudgeTypes;
 
-        for (int i = 0; i < MaxSmudgeTypeGroupCount; i++)
-        {
-            var lblSmudgeTypes = new XNALabel(WindowManager);
-            lblSmudgeTypes.Name = nameof(lblSmudgeTypes) + i;
-            lblSmudgeTypes.X = Constants.UIEmptySideSpace;
-            lblSmudgeTypes.Y = y;
-            lblSmudgeTypes.FontIndex = Constants.UIBoldFont;
-            lblSmudgeTypes.Text = string.Format(Translate(this, "SmudgeType", "Smudge Types (Group #{0})"), i + 1);
-            AddChild(lblSmudgeTypes);
-
-            var tbSmudgeTypes = new EditorTextBox(WindowManager);
-            tbSmudgeTypes.Name = nameof(tbSmudgeTypes) + i;
-            tbSmudgeTypes.X = lblSmudgeTypes.X;
-            tbSmudgeTypes.Y = lblSmudgeTypes.Bottom + Constants.UIVerticalSpacing;
-            tbSmudgeTypes.Width = (Width - 272) - tbSmudgeTypes.X - Constants.UIEmptySideSpace;
-            AddChild(tbSmudgeTypes);
-            smudgeTypeTextBoxes[i] = tbSmudgeTypes;
-
-            var lblOpenChance = new XNALabel(WindowManager);
-            lblOpenChance.Name = nameof(lblOpenChance) + i;
-            lblOpenChance.X = tbSmudgeTypes.Right + Constants.UIHorizontalSpacing;
-            lblOpenChance.Y = lblSmudgeTypes.Y;
-            lblOpenChance.Text = Translate(this, "OpenCellChance", "Open cell chance:");
-            AddChild(lblOpenChance);
-
-            var tbOpenChance = new EditorNumberTextBox(WindowManager);
-            tbOpenChance.Name = nameof(tbOpenChance) + i;
-            tbOpenChance.X = lblOpenChance.X;
-            tbOpenChance.Y = tbSmudgeTypes.Y;
-            tbOpenChance.AllowDecimals = true;
-            tbOpenChance.Width = 130;
-            AddChild(tbOpenChance);
-            smudgeTypeOpenChances[i] = tbOpenChance;
-
-            var lblOccupiedChance = new XNALabel(WindowManager);
-            lblOccupiedChance.Name = nameof(lblOccupiedChance) + i;
-            lblOccupiedChance.X = tbOpenChance.Right + Constants.UIHorizontalSpacing;
-            lblOccupiedChance.Y = lblOpenChance.Y;
-            lblOccupiedChance.Text = Translate(this, "OccupiedCellChance", "Occupied cell chance:");
-            AddChild(lblOccupiedChance);
-
-            var tbOccupiedChance = new EditorNumberTextBox(WindowManager);
-            tbOccupiedChance.Name = nameof(tbOpenChance) + i;
-            tbOccupiedChance.X = lblOccupiedChance.X;
-            tbOccupiedChance.Y = tbSmudgeTypes.Y;
-            tbOccupiedChance.AllowDecimals = true;
-            tbOccupiedChance.Width = 130;
-            AddChild(tbOccupiedChance);
-            smudgeTypeOccupiedChances[i] = tbOccupiedChance;
-
-            y = tbOccupiedChance.Bottom + Constants.UIEmptyTopSpace;
-        }
-
-        base.Initialize();
+        return tbSmudgeTypes;
     }
 
     public List<TerrainGeneratorSmudgeGroup> GetSmudgeGroups()
@@ -121,8 +74,8 @@ public class TerrainGeneratorSmudgeGroupsPanel : EditorPanel
             }
 
             var smudgeGroup = new TerrainGeneratorSmudgeGroup(smudgeTypes,
-                smudgeTypeOpenChances[i].DoubleValue,
-                smudgeTypeOccupiedChances[i].DoubleValue);
+                OpenChances[i].DoubleValue,
+                OccupiedChances[i].DoubleValue);
 
             smudgeGroups.Add(smudgeGroup);
         }
@@ -132,20 +85,20 @@ public class TerrainGeneratorSmudgeGroupsPanel : EditorPanel
 
     public void LoadConfig(TerrainGeneratorConfiguration configuration)
     {
-        for (int i = 0; i < configuration.SmudgeGroups.Count && i < MaxSmudgeTypeGroupCount; i++)
+        for (int i = 0; i < configuration.SmudgeGroups.Count && i < MaxGroupCount; i++)
         {
             var smudgeGroup = configuration.SmudgeGroups[i];
 
             smudgeTypeTextBoxes[i].Text = string.Join(",", smudgeGroup.SmudgeTypes.Select(st => st.ININame));
-            smudgeTypeOpenChances[i].DoubleValue = smudgeGroup.OpenChance;
-            smudgeTypeOccupiedChances[i].DoubleValue = smudgeGroup.OverlapChance;
+            OpenChances[i].DoubleValue = smudgeGroup.OpenChance;
+            OccupiedChances[i].DoubleValue = smudgeGroup.OverlapChance;
         }
 
         for (int i = configuration.SmudgeGroups.Count; i < smudgeTypeTextBoxes.Length; i++)
         {
             smudgeTypeTextBoxes[i].Text = string.Empty;
-            smudgeTypeOpenChances[i].DoubleValue = 0.0;
-            smudgeTypeOccupiedChances[i].DoubleValue = 0.0;
+            OpenChances[i].DoubleValue = 0.0;
+            OccupiedChances[i].DoubleValue = 0.0;
         }
     }
 }
