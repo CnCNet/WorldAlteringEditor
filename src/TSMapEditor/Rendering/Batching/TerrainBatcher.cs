@@ -14,7 +14,8 @@ public sealed class TerrainBatcher : AbstractBatcher<VertexPositionColorTexture>
         this.depthStencilState = depthStencilState;
     }
 
-    public void Draw(Texture2D texture, Rectangle destinationRect, Rectangle? sourceRect, Color color, float depthTop, float depthBottom)
+    public void Draw(Texture2D texture, Texture2D paletteTexture, Rectangle destinationRect, Rectangle? sourceRect, Color color,
+        float depthTop, float depthBottom)
     {
         Rectangle src = sourceRect ?? new Rectangle(0, 0, texture.Width, texture.Height);
 
@@ -31,7 +32,7 @@ public sealed class TerrainBatcher : AbstractBatcher<VertexPositionColorTexture>
         TextureBatch<VertexPositionColorTexture> batch = null;
         for (int i = 0; i < queuedBatches.Count; i++)
         {
-            if (queuedBatches[i].Texture == texture && !queuedBatches[i].IsFull())
+            if (queuedBatches[i].Texture == texture && queuedBatches[i].PaletteTexture == paletteTexture && !queuedBatches[i].IsFull())
                 batch = queuedBatches[i];
         }
 
@@ -44,6 +45,7 @@ public sealed class TerrainBatcher : AbstractBatcher<VertexPositionColorTexture>
 
             queuedBatches.Add(batch);
             batch.Texture = texture;
+            batch.PaletteTexture = paletteTexture;
         }
 
         int vertexOffset = batch.QuadCount * RenderingConstants.VerticesPerQuad;

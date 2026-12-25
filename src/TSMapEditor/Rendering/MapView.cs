@@ -812,8 +812,6 @@ public class MapView : IMapView, IMapScreenCropper
 
         // Draw terrain tiles in batched mode for performance if we can.
         // In Marble Madness mode we currently need to mix and match paletted and non-paletted graphics, so there's no avoiding immediate mode.
-        SetTerrainEffectParams(TheaterGraphics.TheaterPalette.GetTexture());
-
         terrainBatcher.Begin(null, depthRenderStencilState);
         DrawVisibleCells();
         terrainBatcher.End();
@@ -828,6 +826,7 @@ public class MapView : IMapView, IMapScreenCropper
 
         // Smudges can be drawn as part of regular terrain.
         // Afterwards, we need to switch to the more complex shader, so we pop rendering settings.
+        SetTerrainEffectParams(TheaterGraphics.TheaterPalette.GetTexture());
         DrawSmudges();
         Renderer.PopSettings();
 
@@ -1203,6 +1202,7 @@ public class MapView : IMapView, IMapScreenCropper
         Color color = new Color((float)tile.CellLighting.R / 2f, (float)tile.CellLighting.G / 2f, (float)tile.CellLighting.B / 2f, 0.0f);
 
         Texture2D textureToDraw = tmpImage.Texture;
+        Texture2D paletteTexture = tmpImage.GetPaletteTexture();
         Rectangle sourceRectangle = tmpImage.SourceRectangle;
 
         // Replace terrain lacking MM graphics with colored cells to denote height if we are in marble madness mode
@@ -1216,7 +1216,7 @@ public class MapView : IMapView, IMapScreenCropper
             }
         }
 
-        terrainBatcher.Draw(textureToDraw, 
+        terrainBatcher.Draw(textureToDraw, paletteTexture,
             new Rectangle(drawX, drawY, Constants.CellSizeX, Constants.CellSizeY),
             sourceRectangle, color, depthTop, depthBottom);
 
@@ -1235,7 +1235,7 @@ public class MapView : IMapView, IMapScreenCropper
                 tmpImage.ExtraSourceRectangle.Width,
                 tmpImage.ExtraSourceRectangle.Height);
 
-            terrainBatcher.Draw(tmpImage.ExtraTexture, exDrawRectangle, tmpImage.ExtraSourceRectangle, color, depthTop, depthBottom);
+            terrainBatcher.Draw(tmpImage.ExtraTexture, paletteTexture, exDrawRectangle, tmpImage.ExtraSourceRectangle, color, depthTop, depthBottom);
         }
     }
 

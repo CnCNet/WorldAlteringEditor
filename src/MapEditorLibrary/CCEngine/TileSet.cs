@@ -29,6 +29,7 @@ public class TileSet : INIDefineable
     public bool AllowToPlace { get; set; } = true;
     public bool Only1x1 { get; set; }
     public Color? Color { get; set; }
+    public string Palette { get; set; }
 
     /// <summary>
     /// The unique tile ID of the first tile of this tileset.

@@ -7,6 +7,7 @@ namespace TSMapEditor.Rendering.Batching;
 public class TextureBatch<T> where T : struct, IVertexType
 {
     public Texture2D Texture;
+    public Texture2D PaletteTexture;
     public T[] Vertices = new T[16];
     public short[] Indexes = new short[24];
 
@@ -15,6 +16,7 @@ public class TextureBatch<T> where T : struct, IVertexType
     public void Clear()
     {
         Texture = null;
+        PaletteTexture = null;
         QuadCount = 0;
     }
 

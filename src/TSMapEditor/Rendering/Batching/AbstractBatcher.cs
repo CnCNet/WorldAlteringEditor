@@ -23,6 +23,7 @@ public class AbstractBatcher<T> where T : struct, IVertexType
     protected List<TextureBatch<T>> queuedBatches = new List<TextureBatch<T>>();
 
     protected readonly EffectParameter mainTextureParameter;
+    protected readonly EffectParameter paletteTextureParameter;
     protected readonly EffectParameter worldViewProjParameter;
     protected DepthStencilState depthStencilState;
 
@@ -34,6 +35,7 @@ public class AbstractBatcher<T> where T : struct, IVertexType
         _effect = effect;
 
         mainTextureParameter = _effect.Parameters["MainTexture"];
+        paletteTextureParameter = _effect.Parameters["PaletteTexture"];
         worldViewProjParameter = _effect.Parameters["WorldViewProj"];
     }
 
@@ -68,6 +70,9 @@ public class AbstractBatcher<T> where T : struct, IVertexType
         {
             var batch = queuedBatches[i];
             mainTextureParameter.SetValue(batch.Texture);
+
+            if (batch.PaletteTexture != null)
+                paletteTextureParameter.SetValue(batch.PaletteTexture);
 
             foreach (EffectPass pass in _effect.CurrentTechnique.Passes)
             {
