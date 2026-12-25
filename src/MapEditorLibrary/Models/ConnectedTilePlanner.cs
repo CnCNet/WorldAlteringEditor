@@ -100,6 +100,7 @@ public static class ConnectedTilePlanner
     private const int MaxPlacementCount = 2_048;
     private const int MaxBoundaryStates = 24;
     private const int MaxInitialBoundaryStates = 8;
+    private const int MaxTransitionExtensions = 2;
     private const int MaxStackAllocatedPathVertexCount = 256;
 
     private const float TileSizePenaltyPerFoundationCell = 0.07f;
@@ -806,7 +807,7 @@ public static class ConnectedTilePlanner
 
     /// <summary>
     /// Search outwards from either existing endpoint. Prefer a direct transition.
-    /// If none fits, try one ordinary piece of the endpoint's type before changing type.
+    /// A corner may need a short straight followed by a turn to clear its own footprint.
     /// Only complete connections can seed or finish a path.
     /// </summary>
     private static List<SearchNode> FindTransitionPaths(ConnectedTileType type, ConnectedTileAnchor anchor,
@@ -817,16 +818,23 @@ public static class ConnectedTilePlanner
         if (source == null || !HasUsableFoundation(anchor.Tile))
             return paths;
 
-        var start = SearchNode.MakeExistingStart(anchor);
         var transitions = type.Transitions.Where(HasUsableFoundation).Select(tile => new SearchTile(tile)).ToArray();
-        AddLinearNodes(paths, start, transitions, int.MaxValue, isCellValid);
-        if (paths.Count > 0)
-            return paths;
+        var frontier = new List<SearchNode> { SearchNode.MakeExistingStart(anchor) };
+        for (int depth = 0; depth <= MaxTransitionExtensions && frontier.Count > 0; depth++)
+        {
+            foreach (SearchNode node in frontier)
+                AddLinearNodes(paths, node, transitions, MaxQueuedNodesPerLegacySegment, isCellValid);
 
-        var extensions = new List<SearchNode>();
-        AddLinearNodes(extensions, start, GetSearchTileCache(source).LinearTiles, int.MaxValue, isCellValid);
-        foreach (SearchNode extension in extensions)
-            AddLinearNodes(paths, extension, transitions, int.MaxValue, isCellValid);
+            if (paths.Count > 0 || depth == MaxTransitionExtensions)
+                break;
+
+            var extensions = new List<SearchNode>();
+            var linearTiles = GetSearchTileCache(source).LinearTiles;
+            foreach (SearchNode node in frontier)
+                AddLinearNodes(extensions, node, linearTiles, MaxQueuedNodesPerLegacySegment, isCellValid);
+
+            frontier = extensions;
+        }
 
         return paths;
     }

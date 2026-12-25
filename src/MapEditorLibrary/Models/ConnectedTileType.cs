@@ -59,6 +59,8 @@ public readonly struct TileConnectionPoint
 
 public class ConnectedTile
 {
+    private readonly (int First, int Second)[] transitionPairs = [];
+
     public ConnectedTile(IniSection iniSection, int index)
     {
         Index = index;
@@ -195,6 +197,9 @@ public class ConnectedTile
             };
         }
 
+        if (iniSection.KeyExists("TransitionPairs"))
+            transitionPairs = ParseTransitionPairs(iniSection);
+
         if (iniSection.KeyExists("Foundation"))
         {
             string foundationString = iniSection.GetStringValue("Foundation", string.Empty);
@@ -272,6 +277,62 @@ public class ConnectedTile
     /// A distance modifier added directly to the FScore. Use with caution!
     /// </summary>
     public int DistanceModifier { get; set; }
+
+    private (int First, int Second)[] ParseTransitionPairs(IniSection section)
+    {
+        if (!IsJunction)
+            throw new INIConfigException($"Connected Tile {section.SectionName} can only specify TransitionPairs on a junction!");
+
+        var pairs = new List<(int, int)>();
+        foreach (string pair in section.GetStringValue("TransitionPairs", string.Empty).Split('|'))
+        {
+            string[] parts = pair.Split(',', StringSplitOptions.TrimEntries);
+            if (parts.Length != 2 ||
+                !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int first) ||
+                !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int second) ||
+                first >= ConnectionPoints.Length || second >= ConnectionPoints.Length)
+            {
+                throw new INIConfigException($"Connected Tile {section.SectionName} has invalid connection point indices in TransitionPairs: '{pair}'!");
+            }
+
+            var a = ConnectionPoints[first];
+            var b = ConnectionPoints[second];
+            if (a.TypeName == b.TypeName || a.ConnectionMask == 0 || b.ConnectionMask == 0)
+                throw new INIConfigException($"Connected Tile {section.SectionName} transition '{pair}' requires two enabled points of different types!");
+
+            if (pairs.Contains((first, second)) || pairs.Contains((second, first)))
+                throw new INIConfigException($"Connected Tile {section.SectionName} defines transition '{pair}' more than once!");
+
+            pairs.Add((first, second));
+        }
+
+        return pairs.ToArray();
+    }
+
+    /// <summary>
+    /// Expose only the selected pair to the path planner. The map still uses the full
+    /// junction for hit testing, including any branches left open after placement.
+    /// </summary>
+    internal IEnumerable<ConnectedTile> GetTransitions()
+    {
+        if (IsTransition)
+        {
+            yield return this;
+            yield break;
+        }
+
+        foreach (var (first, second) in transitionPairs)
+        {
+            // LinkTypes runs after the theater has resolved the tile set and foundation.
+            var transition = (ConnectedTile)MemberwiseClone();
+            transition.ConnectionPoints =
+            [
+                ConnectionPoints[first] with { Index = 0 },
+                ConnectionPoints[second] with { Index = 1 }
+            ];
+            yield return transition;
+        }
+    }
 
     private bool IsStraight(TileConnectionPoint[] connectionPoints)
     {
@@ -430,7 +491,8 @@ public class ConnectedTileType
             }
         }
 
-        var transitions = tiles.Where(tile => tile.IsTransition && tile.ConnectionPoints.All(point => activeNames.Contains(point.TypeName))).ToList();
+        var transitions = tiles.SelectMany(tile => tile.GetTransitions())
+            .Where(tile => tile.ConnectionPoints.All(point => activeNames.Contains(point.TypeName))).ToList();
 
         foreach (ConnectedTileType type in activeTypes)
         {
@@ -440,7 +502,7 @@ public class ConnectedTileType
             type.transitions.AddRange(transitions.Where(tile => tile.ConnectionPoints.Any(point => point.TypeName == type.IniName)));
 
             // Index existing tiles with a directly usable branch, or one a single
-            // transition can reach. Mixed junctions never enable automatic placement.
+            // transition can reach. Keep the original tiles here so all points are available.
             var reachable = type.transitions.SelectMany(tile => tile.ConnectionPoints)
                 .Select(point => point.TypeName).ToHashSet();
             foreach (ConnectedTileType other in activeTypes)
