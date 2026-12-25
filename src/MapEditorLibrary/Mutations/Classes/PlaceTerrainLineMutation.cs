@@ -7,12 +7,14 @@ namespace MapEditorLibrary.Mutations.Classes;
 
 public class PlaceTerrainLineMutation : Mutation
 {
-    public PlaceTerrainLineMutation(IMutationTarget mutationTarget, MapTile source, Direction direction, int length, TileImage tile) : base(mutationTarget)
+    public PlaceTerrainLineMutation(IMutationTarget mutationTarget, MapTile source, Direction direction, int length, TileImage tile,
+        Func<Point2D, int> selectTile = null) : base(mutationTarget)
     {
         sourceTile = source;
         this.direction = direction;
         this.length = length;
         this.tile = tile;
+        this.selectTile = selectTile;
         autoLATEnabled = mutationTarget.AutoLATEnabled;
         brushSize = mutationTarget.BrushSize;
         onlyPaintOnClearGround = mutationTarget.OnlyPaintOnClearGround;
@@ -22,6 +24,7 @@ public class PlaceTerrainLineMutation : Mutation
     private readonly Direction direction;
     private readonly int length;
     private readonly TileImage tile;
+    private readonly Func<Point2D, int> selectTile;
     private readonly bool autoLATEnabled;
     private readonly BrushSize brushSize;
     private readonly bool onlyPaintOnClearGround;
@@ -164,14 +167,15 @@ public class PlaceTerrainLineMutation : Mutation
 
             Point2D cellCoords = coords + subTileOffset.Value;
             var cell = Map.GetTile(cellCoords);
-            if (cell == null || !Helpers.CanPaintTerrain(cell, tile.TileID, onlyPaintOnClearGround))
+            int tileIndex = selectTile?.Invoke(cellCoords) ?? tile.TileID;
+            if (cell == null || !Helpers.CanPaintTerrain(cell, tileIndex, onlyPaintOnClearGround))
                 continue;
 
             if (!placedTerrainCellCoords.Add(cellCoords))
                 continue;
 
             AddCellToUndoData(cellCoords);
-            cell.ChangeTileIndex(tile.TileID, (byte)i);
+            cell.ChangeTileIndex(tileIndex, (byte)i);
             cell.Level = (byte)Math.Min(cell.Level + tile.GetSubTile(i).TmpImage.Height, Constants.MaxMapHeightLevel);
 
             RefreshCellLighting(cell);

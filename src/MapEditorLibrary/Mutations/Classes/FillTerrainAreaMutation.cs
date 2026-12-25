@@ -10,13 +10,14 @@ namespace MapEditorLibrary.Mutations.Classes;
 public partial class FillTerrainAreaMutation : Mutation
 {
     public FillTerrainAreaMutation(IMutationTarget mutationTarget, MapTile target, TileImage tile,
-        MapMirroring mirroring = null, int eventID = EventIdNone) : base(mutationTarget)
+        MapMirroring mirroring = null, int eventID = EventIdNone, Func<Point2D, int> selectTile = null) : base(mutationTarget)
     {
         if (tile.Width > 1 || tile.Height > 1)
             throw new InvalidOperationException("Only 1x1 tiles can be used to fill areas.");
 
         TargetCell = target;
         Tile = tile;
+        this.selectTile = selectTile;
         Mirroring = mirroring;
         EventID = eventID;
     }
@@ -26,6 +27,7 @@ public partial class FillTerrainAreaMutation : Mutation
 
     public MapMirroring Mirroring { get; }
 
+    private readonly Func<Point2D, int> selectTile;
     private OriginalCellTerrainData[] undoData;
 
     /// <summary>
@@ -85,7 +87,7 @@ public partial class FillTerrainAreaMutation : Mutation
             var cell = MutationTarget.Map.GetTile(cellCoords);
             originalData.Add(new OriginalCellTerrainData(cellCoords, cell.TileIndex, cell.SubTileIndex, cell.Level));
 
-            cell.ChangeTileIndex(Tile.TileID, 0);
+            cell.ChangeTileIndex(selectTile?.Invoke(cellCoords) ?? Tile.TileID, 0);
         }
 
         undoData = originalData.ToArray();

@@ -33,7 +33,7 @@ public abstract class INIDefineable
     [INI(false)]
     public BooleanStringStyle BooleanStringStyle { get; set; } = BooleanStringStyle.YESNO_LOWERCASE;
 
-    public void ReadPropertiesFromIniSection(IniSection iniSection)
+    public virtual void ReadPropertiesFromIniSection(IniSection iniSection)
     {
         var type = GetType();
         var propertyInfos = type.GetProperties();
@@ -107,12 +107,14 @@ public abstract class INIDefineable
                 }
             }
             else if (propertyType.Equals(typeof(List<string>)))
+            {
                 setter.Invoke(this, new object[] { iniSection.GetListValue(property.Name, ',', (s) => s) });
+            }
         }
     }
 
 
-    public void WritePropertiesToIniSection(IniSection iniSection)
+    public virtual void WritePropertiesToIniSection(IniSection iniSection)
     {
         var type = GetType();
         var propertyInfos = type.GetProperties();

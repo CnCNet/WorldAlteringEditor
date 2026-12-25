@@ -1,5 +1,5 @@
 ﻿using MapEditorLibrary;
-using MapEditorLibrary.CCEngine;
+using MapEditorLibrary.Configuration;
 using MapEditorLibrary.Models;
 using Rampastring.XNAUI;
 using Rampastring.XNAUI.XNAControls;
@@ -184,96 +184,68 @@ public class EditorControlsPanel : INItializableWindow
     private void InitLATPanel()
     {
         var latPanel = FindChild<XNAPanel>("LATPanel");
+        var theater = map.TheaterInstance.Theater;
+        int buttonWidth = Constants.CellSizeX + Constants.UIHorizontalSpacing * 2;
+        int buttonHeight = Constants.CellSizeY + 2;
+        int x = 0;
+        int y = 0;
 
-        var btnClearTerrain = new EditorButton(WindowManager);
-        btnClearTerrain.Name = nameof(btnClearTerrain);
-        btnClearTerrain.X = 0;
-        btnClearTerrain.Y = 0;
-        btnClearTerrain.Width = Constants.CellSizeX + Constants.UIHorizontalSpacing * 2;
-        btnClearTerrain.Height = Constants.CellSizeY + 2;
-        btnClearTerrain.ExtraTexture = theaterGraphics.GetTileGraphics(0).TMPImages[0].TextureFromTmpImage_RGBA(GraphicsDevice);
-        btnClearTerrain.LeftClick += (s, e) => EnterLATPlacementMode(0);
-        latPanel.AddChild(btnClearTerrain);
-        var clearToolTip = new ToolTip(WindowManager, btnClearTerrain);
-        clearToolTip.Text = Translate(this, "Clear", "Clear");
-        clearToolTip.ToolTipDelay = 0;
-
-        int prevRight = btnClearTerrain.Right;
-        int y = btnClearTerrain.Y;
-
-        for (int i = 0; i < map.TheaterInstance.Theater.LATGrounds.Count; i++)
+        void AddButton(string name, int tileIndex, string toolTipText, TerrainBrush terrainBrush = null)
         {
-            LATGround autoLATGround = map.TheaterInstance.Theater.LATGrounds[i];
-
-            // If this LAT is for Marble Madness mode only, skip
-            // (some modders might do this if they don't use all the
-            // TS LAT slots)
-            if (autoLATGround.GroundTileSet.NonMarbleMadness > -1)
-                continue;
-
-            if (!autoLATGround.GroundTileSet.AllowToPlace)
-                continue;
-
-            // If we already have a button for this ground type, then skip it
-            // The editor can automatically place the correct LAT variations
-            // of a tile based on its surroundings
-            bool alreadyExists = false;
-            for (int j = i - 1; j > -1; j--)
+            if (x + buttonWidth > latPanel.Width)
             {
-                if (map.TheaterInstance.Theater.LATGrounds[j].GroundTileSet == autoLATGround.GroundTileSet)
-                {
-                    alreadyExists = true;
-                    break;
-                }
+                x = 0;
+                y += buttonHeight + Constants.UIVerticalSpacing;
             }
-
-            if (alreadyExists)
-                continue;
 
             var btn = new EditorButton(WindowManager);
-            btn.Name = "btn" + autoLATGround.GroundTileSet.SetName;
-            btn.X = prevRight + Constants.UIHorizontalSpacing;
+            btn.Name = name;
+            btn.X = x;
             btn.Y = y;
-            btn.Width = btnClearTerrain.Width;
-            btn.Height = btnClearTerrain.Height;
-            var tileGraphics = theaterGraphics.GetTileGraphics(autoLATGround.GroundTileSet.StartTileIndex);
-            btn.ExtraTexture = tileGraphics != null && tileGraphics.SubTileCount > 0 ? tileGraphics.TMPImages[0].TextureFromTmpImage_RGBA(GraphicsDevice) : null;
-            btn.Tag = autoLATGround;
-            btn.LeftClick += (s, e) => EnterLATPlacementMode(autoLATGround.GroundTileSet.StartTileIndex);
+            btn.Width = buttonWidth;
+            btn.Height = buttonHeight;
+
+            var tile = theaterGraphics.GetTileGraphics(tileIndex);
+            btn.ExtraTexture = tile != null && tile.SubTileCount > 0 ? tile.TMPImages[0].TextureFromTmpImage_RGBA(GraphicsDevice) : null;
+            btn.LeftClick += (s, e) =>
+            {
+                terrainPlacementAction.SelectTile(theaterGraphics.GetTileGraphics(tileIndex), terrainBrush);
+                editorState.CursorAction = terrainPlacementAction;
+            };
+
             latPanel.AddChild(btn);
-
-            if (btn.Right > latPanel.Width)
-            {
-                btn.X = btnClearTerrain.X;
-                prevRight = btn.Right;
-
-                y += btnClearTerrain.Height + Constants.UIVerticalSpacing;
-                btn.Y = y;
-            }
-
             var toolTip = new ToolTip(WindowManager, btn);
-            string[] allBases = map.TheaterInstance.Theater.LATGrounds.FindAll(lg => lg.GroundTileSet == autoLATGround.GroundTileSet).Select(lg =>
-            {
-                if (lg.BaseTileSet == null)
-                    return Translate(this, "Clear", "Clear");
-
-                return lg.BaseTileSet.TranslatedName;
-            }).ToArray();
-
-            toolTip.Text = string.Format(Translate(this, "PlacedOnTopOf",
-                "{0} (placed on top of {1})"),
-                    autoLATGround.GroundTileSet.TranslatedName, string.Join(Translate(this, "Or", " or "), allBases));
-
+            toolTip.Text = toolTipText;
             toolTip.ToolTipDelay = 0;
 
-            prevRight = btn.Right;
+            x = btn.Right + Constants.UIHorizontalSpacing;
         }
-    }
 
-    private void EnterLATPlacementMode(int tileIndex)
-    {
-        terrainPlacementAction.Tile = theaterGraphics.GetTileGraphics(tileIndex);
-        editorState.CursorAction = terrainPlacementAction;
+        string clear = Translate(this, "Clear", "Clear");
+        AddButton("btnClearTerrain", 0, clear);
+
+        // A ground can have transitions to several bases but only needs one button.
+        foreach (var group in theater.LATGrounds.GroupBy(ground => ground.GroundTileSet))
+        {
+            var tileSet = group.Key;
+            if (tileSet.NonMarbleMadness > -1 || !tileSet.AllowToPlace)
+                continue;
+
+            var bases = group.Select(ground => ground.BaseTileSet?.TranslatedName ?? clear);
+            string toolTip = string.Format(Translate(this, "PlacedOnTopOf", "{0} (placed on top of {1})"),
+                tileSet.TranslatedName, string.Join(Translate(this, "Or", " or "), bases));
+
+            AddButton("btn" + tileSet.SetName, tileSet.StartTileIndex, toolTip);
+        }
+
+        foreach (string config in theater.TerrainBrushConfigs)
+        {
+            var brush = TerrainBrush.FromString(config, theaterGraphics);
+            if (brush.TileSet.NonMarbleMadness > -1 || !brush.TileSet.AllowToPlace)
+                continue;
+
+            AddButton("btn" + brush.TileSet.SetName, brush.FirstTileIndex, brush.TileSet.TranslatedName, brush);
+        }
     }
 
     private void DdBrushSize_SelectedIndexChanged(object sender, EventArgs e)

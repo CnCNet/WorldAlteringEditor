@@ -2,6 +2,7 @@ using Rampastring.Tools;
 using MapEditorLibrary.Models;
 using MapEditorLibrary.Extensions;
 using MapEditorLibrary.Misc;
+using System.Globalization;
 
 namespace MapEditorLibrary.CCEngine;
 
@@ -48,6 +49,8 @@ public class TheaterIceTileSets
 
 public class Theater : INIDefineable
 {
+    private const string GENERAL_SECTION = "General";
+
     public Theater(string name)
     {
         UIName = name;
@@ -78,7 +81,23 @@ public class Theater : INIDefineable
     public TileSet TrainBridgeTileSet { get; set; }
     public TileSet WoodBridgeTileSet { get; set; }
 
-    private const string REQUIRED_SECTION = "General";
+    // Tile graphics and absolute tile indices are only available once the theater has loaded.
+    public List<string> TerrainBrushConfigs { get; } = new List<string>();
+
+    public override void ReadPropertiesFromIniSection(IniSection iniSection)
+    {
+        base.ReadPropertiesFromIniSection(iniSection);
+
+        TerrainBrushConfigs.Clear();
+        for (int i = 0; ; i++)
+        {
+            string key = "TerrainBrush" + i.ToString(CultureInfo.InvariantCulture);
+            if (!iniSection.KeyExists(key))
+                break;
+
+            TerrainBrushConfigs.Add(iniSection.GetStringValue(key, string.Empty));
+        }
+    }
 
     public TileSet FindTileSet(string tileSetName) => TileSets.Find(ts => ts.SetName == tileSetName);
 
@@ -88,7 +107,7 @@ public class Theater : INIDefineable
 
         IniFileEx theaterIni = IniFileEx.FromPathOrMix(ConfigINIPath, baseDirectoryPath, ccFileManager);
 
-        if (!theaterIni.SectionExists(REQUIRED_SECTION))
+        if (!theaterIni.SectionExists(GENERAL_SECTION))
         {
             throw new FileNotFoundException("Theater config INI not found or invalid: " + ConfigINIPath);
         }
@@ -160,12 +179,12 @@ public class Theater : INIDefineable
 
     private bool InitLATGround(IniFile theaterIni, string tileSetKey, string transitionTileSetKey, string baseTileSetKey, string nameKey, string connectToKey, string defaultName, IEnumerable<string> connectedTileSetIndices = null)
     {
-        int groundTileSetIndex = theaterIni.GetIntValue("General", tileSetKey, -1);
-        int transitionTileSetIndex = theaterIni.GetIntValue("General", transitionTileSetKey, -1);
+        int groundTileSetIndex = theaterIni.GetIntValue(GENERAL_SECTION, tileSetKey, -1);
+        int transitionTileSetIndex = theaterIni.GetIntValue(GENERAL_SECTION, transitionTileSetKey, -1);
 
         int baseTileSetIndex = -1;
         if (!string.IsNullOrEmpty(baseTileSetKey))
-            baseTileSetIndex = theaterIni.GetIntValue("General", baseTileSetKey, -1);
+            baseTileSetIndex = theaterIni.GetIntValue(GENERAL_SECTION, baseTileSetKey, -1);
 
         if (groundTileSetIndex < 0 || transitionTileSetIndex < 0)
             return false;
@@ -175,7 +194,7 @@ public class Theater : INIDefineable
 
         string displayName = defaultName;
         if (!string.IsNullOrEmpty(nameKey))
-            displayName = theaterIni.GetStringValue("General", nameKey, displayName);
+            displayName = theaterIni.GetStringValue(GENERAL_SECTION, nameKey, displayName);
 
         if (displayName == null)
         {
@@ -186,7 +205,7 @@ public class Theater : INIDefineable
         List<int> indices = new List<int>();
 
         if ((connectedTileSetIndices == null || !connectedTileSetIndices.Any()) && !string.IsNullOrEmpty(connectToKey))
-            connectedTileSetIndices = theaterIni.GetStringValue("General", connectToKey, string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries);
+            connectedTileSetIndices = theaterIni.GetStringValue(GENERAL_SECTION, connectToKey, string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries);
 
         if (connectedTileSetIndices != null)
         {

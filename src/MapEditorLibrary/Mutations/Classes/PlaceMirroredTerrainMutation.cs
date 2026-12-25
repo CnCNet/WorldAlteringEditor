@@ -9,10 +9,11 @@ namespace MapEditorLibrary.Mutations.Classes;
 public class PlaceMirroredTerrainMutation : Mutation
 {
     public PlaceMirroredTerrainMutation(IMutationTarget mutationTarget, IReadOnlyList<Point2D> cells, TileImage tile,
-        int heightOffset, bool line) : base(mutationTarget)
+        int heightOffset, bool line, Func<Point2D, int> selectTile = null) : base(mutationTarget)
     {
         this.cells = cells;
         this.tile = tile;
+        this.selectTile = selectTile;
         this.heightOffset = heightOffset;
         this.line = line;
         autoLAT = mutationTarget.AutoLATEnabled;
@@ -20,6 +21,7 @@ public class PlaceMirroredTerrainMutation : Mutation
 
     private readonly IReadOnlyList<Point2D> cells;
     private readonly TileImage tile;
+    private readonly Func<Point2D, int> selectTile;
     private readonly int heightOffset;
     private readonly bool line;
     private readonly bool autoLAT;
@@ -40,7 +42,7 @@ public class PlaceMirroredTerrainMutation : Mutation
             int baseLevel = line ? cell.Level : Math.Max(0, PlaceTerrainTileMutation.GetBaseLevel(Map, cell, subTile) + heightOffset);
             cell.Level = (byte)Math.Min(baseLevel + subTile.TmpImage.Height, Constants.MaxMapHeightLevel);
 
-            cell.ChangeTileIndex(tile.TileID, 0);
+            cell.ChangeTileIndex(selectTile?.Invoke(coords) ?? tile.TileID, 0);
             RefreshCellLighting(cell);
         }
 

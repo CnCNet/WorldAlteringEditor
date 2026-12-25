@@ -10,11 +10,13 @@ namespace MapEditorLibrary.Mutations.Classes;
 /// </summary>
 public class PlaceTerrainTileMutation : Mutation, ICheckableMutation
 {
-    public PlaceTerrainTileMutation(IMutationTarget mutationTarget, Point2D targetCellCoords, ITileImage tile, int heightOffset, int eventID)
+    public PlaceTerrainTileMutation(IMutationTarget mutationTarget, Point2D targetCellCoords, ITileImage tile, int heightOffset, int eventID,
+        Func<Point2D, int> selectTile = null)
         : this(mutationTarget, targetCellCoords, tile, heightOffset, mutationTarget.BrushSize,
             mutationTarget.AutoLATEnabled, mutationTarget.OnlyPaintOnClearGround)
     {
         EventID = eventID;
+        this.selectTile = selectTile;
     }
 
     public PlaceTerrainTileMutation(IMutationTarget mutationTarget, Point2D targetCellCoords, ITileImage tile, int heightOffset,
@@ -35,6 +37,7 @@ public class PlaceTerrainTileMutation : Mutation, ICheckableMutation
     public bool AutoLATEnabled { get; }
     public bool OnlyPaintOnClearGround { get; }
 
+    private readonly Func<Point2D, int> selectTile;
     private List<OriginalCellTerrainData> undoData;
     private HashSet<Point2D> undoDataCellCoords;
 
@@ -101,14 +104,14 @@ public class PlaceTerrainTileMutation : Mutation, ICheckableMutation
                 if (subTileOffset == null)
                     continue;
 
-                int cx = TargetCellCoords.X + (offset.X * Tile.Width) + i % Tile.Width;
-                int cy = TargetCellCoords.Y + (offset.Y * Tile.Height) + i / Tile.Width;
+                Point2D coords = TargetCellCoords + new Point2D(offset.X * Tile.Width, offset.Y * Tile.Height) + subTileOffset.Value;
+                var mapTile = Map.GetTile(coords);
+                int tileIndex = selectTile?.Invoke(coords) ?? Tile.TileID;
 
-                var mapTile = MutationTarget.Map.GetTile(TargetCellCoords + new Point2D(offset.X * Tile.Width, offset.Y * Tile.Height) + subTileOffset.Value);
-                if (mapTile != null && Helpers.CanPaintTerrain(mapTile, Tile.TileID, OnlyPaintOnClearGround))
+                if (mapTile != null && Helpers.CanPaintTerrain(mapTile, tileIndex, OnlyPaintOnClearGround))
                 {
-                    AddCellToUndoData(mapTile.CoordsToPoint());
-                    mapTile.ChangeTileIndex(Tile.TileID, (byte)i);
+                    AddCellToUndoData(coords);
+                    mapTile.ChangeTileIndex(tileIndex, (byte)i);
                     mapTile.Level = (byte)Math.Min(originLevel + Tile.GetSubTile(i).TmpImage.Height, Constants.MaxMapHeightLevel);
                     RefreshCellLighting(mapTile);
                 }

@@ -44,14 +44,25 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
     public MGTileImage Tile
     {
         get => _tile;
-        set
-        {
-            _tile = value;
-            heightOffset = 0;
-        }
+        set => SelectTile(value);
     }
 
+    private TerrainBrush terrainBrush;
+    private int brushSeed;
     private int heightOffset;
+
+    public void SelectTile(MGTileImage tile, TerrainBrush brush = null)
+    {
+        _tile = tile;
+        terrainBrush = brush;
+        if (brush != null)
+            brushSeed = CursorActionTarget.Randomizer.GetRandomNumber();
+
+        heightOffset = 0;
+        PreviousCellCoords = Point2D.NegativeOne;
+    }
+
+    private Func<Point2D, int> CreateTileSelector() => terrainBrush?.CreateTileSelector(brushSeed, CursorActionTarget.Mirroring, Map.Size);
 
     private HashSet<MapTile> previewTiles = new HashSet<MapTile>();
 
@@ -202,6 +213,7 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
             originLevel = 0;
 
         // Then apply the preview data
+        var selectTile = CreateTileSelector();
         brush.DoForBrushSize(offset =>
         {
             for (int i = 0; i < Tile.SubTileCount; i++)
@@ -211,12 +223,15 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
                 if (subTileOffset == null)
                     continue;
 
-                var mapTile = Map.GetTile(adjustedCellCoords + new Point2D(offset.X * Tile.Width, offset.Y * Tile.Height) + subTileOffset.Value);
+                Point2D coords = adjustedCellCoords + new Point2D(offset.X * Tile.Width, offset.Y * Tile.Height) + subTileOffset.Value;
+                var mapTile = Map.GetTile(coords);
+                int tileIndex = selectTile?.Invoke(coords) ?? Tile.TileID;
 
-                if (mapTile != null && Helpers.CanPaintTerrain(mapTile, Tile.TileID, CursorActionTarget.OnlyPaintOnClearGround))
+                if (mapTile != null && Helpers.CanPaintTerrain(mapTile, tileIndex, CursorActionTarget.OnlyPaintOnClearGround))
                 {
-                    int previewLevel = Math.Min(originLevel + Tile.GetSubTile(i).TmpImage.Height, Constants.MaxMapHeightLevel);
-                    mapTile.ApplyPreview(Tile, i, previewLevel, Map.Lighting, CursorActionTarget.LightingPreviewState, MutationTarget.LightDisabledLightSources);
+                    var previewTile = selectTile == null ? Tile : CursorActionTarget.TheaterGraphics.GetTileGraphics(tileIndex, 0);
+                    int previewLevel = Math.Min(originLevel + previewTile.GetSubTile(i).TmpImage.Height, Constants.MaxMapHeightLevel);
+                    mapTile.ApplyPreview(previewTile, i, previewLevel, Map.Lighting, CursorActionTarget.LightingPreviewState, MutationTarget.LightDisabledLightSources);
                     previewTiles.Add(mapTile);
                 }
             }
@@ -293,17 +308,17 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
     {
         var cells = targets.Select(target => target.Cell).ToArray();
         if (cells.Length > 0)
-            yield return new PlaceMirroredTerrainMutation(MutationTarget, cells, Tile, heightOffset, line);
+            yield return new PlaceMirroredTerrainMutation(MutationTarget, cells, Tile, heightOffset, line, CreateTileSelector());
     }
 
     protected override ICheckableMutation CreateRegularPlacementMutation(Point2D cellCoords)
     {
-        return new PlaceTerrainTileMutation(CursorActionTarget.MutationTarget, cellCoords, Tile, heightOffset, EventID);
+        return new PlaceTerrainTileMutation(MutationTarget, cellCoords, Tile, heightOffset, EventID, CreateTileSelector());
     }
 
     protected override Mutation CreateLinePlacementMutation(Direction direction, int length)
     {
-        return new PlaceTerrainLineMutation(MutationTarget, Map.GetTile(LineSourceCell.Value), direction, length, Tile);
+        return new PlaceTerrainLineMutation(MutationTarget, Map.GetTile(LineSourceCell.Value), direction, length, Tile, CreateTileSelector());
     }
 
     protected override void ApplyLine(Point2D cellCoords)
@@ -342,7 +357,7 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
             return;
 
         var mutation = new FillTerrainAreaMutation(MutationTarget, targetCell, Tile, mirroring,
-            mirroring == null ? Mutation.EventIdNone : EventID);
+            mirroring == null ? Mutation.EventIdNone : EventID, CreateTileSelector());
         PerformMutation(mutation);
         PreviousCellCoords = cellCoords;
     }
@@ -389,8 +404,7 @@ public class PlaceTerrainCursorAction : LineAndRegularPaintingAction
         int revision = MutationManager.Revision;
         if (!TryPerformMirroredPaint(CursorActionTarget.BrushSize.GetCells(adjustedCellCoords), stampOrigin: adjustedCellCoords))
         {
-            var tileMutation = new PlaceTerrainTileMutation(CursorActionTarget.MutationTarget, adjustedCellCoords, Tile, heightOffset, EventID);
-            CursorActionTarget.MutationManager.PerformMutation(tileMutation);
+            CursorActionTarget.MutationManager.PerformMutation(CreateRegularPlacementMutation(adjustedCellCoords));
         }
 
         PreviousCellCoords = cellCoords;
