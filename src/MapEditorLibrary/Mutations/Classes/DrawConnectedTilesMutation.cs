@@ -12,7 +12,7 @@ namespace MapEditorLibrary.Mutations.Classes;
 public class DrawConnectedTilesMutation : Mutation
 {
     public DrawConnectedTilesMutation(IMutationTarget mutationTarget, ConnectedTilePlan plan,
-        int randomSeed, byte extraHeight, int? baseLevel = null, bool autoFillInterior = false) : base(mutationTarget)
+        int randomSeed, int extraHeight, int? baseLevel = null, bool autoFillInterior = false) : base(mutationTarget)
     {
         this.plan = plan ?? throw new ArgumentNullException(nameof(plan));
         this.randomSeed = randomSeed;
@@ -22,7 +22,8 @@ public class DrawConnectedTilesMutation : Mutation
         if (originTile == null)
             throw new ArgumentException("The connected tile plan origin is outside the map.", nameof(plan));
 
-        originLevel = baseLevel ?? originTile.Level + extraHeight;
+        // A mirrored path can start on lower ground than the original.
+        originLevel = baseLevel ?? Math.Clamp(originTile.Level + extraHeight, 0, Constants.MaxMapHeightLevel);
     }
 
     private struct ConnectedTileUndoData

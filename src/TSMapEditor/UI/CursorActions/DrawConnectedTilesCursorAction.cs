@@ -48,7 +48,7 @@ public class DrawConnectedTilesCursorAction : CursorAction
     private MapMirroring previewMirroring;
     private bool useEndPieces;
     private bool closed;
-    private byte extraHeight = 0;
+    private int extraHeight;
 
     private int randomSeed = new Random().Next();
 
@@ -253,32 +253,12 @@ public class DrawConnectedTilesCursorAction : CursorAction
         }
         else if (e.PressedKey == Microsoft.Xna.Framework.Input.Keys.PageUp)
         {
-            if (!Constants.IsFlatWorld && !IsAttached)
-            {
-                if (connectedTilePath.Count > 0)
-                {
-                    if (MutationTarget.Map.GetTile(connectedTilePath[0]).Level + extraHeight + 1 <= Constants.MaxMapHeightLevel)
-                        extraHeight++;
-                }
-
-                RedrawPreview();
-            }
-
+            AdjustHeight(1);
             e.Handled = true;
         }
         else if (e.PressedKey == Microsoft.Xna.Framework.Input.Keys.PageDown)
         {
-            if (!Constants.IsFlatWorld && !IsAttached)
-            {
-                if (connectedTilePath.Count > 0)
-                {
-                    if (MutationTarget.Map.GetTile(connectedTilePath[0]).Level + extraHeight - 1 >= 0)
-                        extraHeight--;
-                }
-
-                RedrawPreview();
-            }
-
+            AdjustHeight(-1);
             e.Handled = true;
         }
         else if (e.PressedKey == Microsoft.Xna.Framework.Input.Keys.Enter)
@@ -297,6 +277,20 @@ public class DrawConnectedTilesCursorAction : CursorAction
             }
 
             e.Handled = true;
+        }
+    }
+
+    private void AdjustHeight(int delta)
+    {
+        if (Constants.IsFlatWorld || IsAttached || connectedTilePath.Count == 0)
+            return;
+
+        // The preview may already have changed the level at the first vertex.
+        int? newLevel = GetTerrain(connectedTilePath[0])?.Level + extraHeight + delta;
+        if (newLevel is >= 0 and <= Constants.MaxMapHeightLevel)
+        {
+            extraHeight += delta;
+            RedrawPreview();
         }
     }
 
@@ -320,9 +314,14 @@ public class DrawConnectedTilesCursorAction : CursorAction
 
         ConnectedTileAnchor? anchor = FindHoveredConnection(cellCoords);
         if (connectedTilePath.Count == 0)
+        {
             startAnchor = anchor;
+            extraHeight = 0;
+        }
         else
+        {
             endAnchor = anchor;
+        }
 
         connectedTilePath.Add(anchor?.Coordinates ?? cellCoords);
         RedrawPreview();

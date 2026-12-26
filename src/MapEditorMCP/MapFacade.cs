@@ -1169,7 +1169,7 @@ internal class MapFacade
             mutationTarget,
             planResult.Plan,
             randomSeed,
-            (byte)extraHeight);
+            extraHeight);
 
         PerformMCPMutation(mutation, "draw_connected_tiles", mutation.AffectedCellCoords);
 
