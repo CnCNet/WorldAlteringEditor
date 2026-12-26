@@ -1,3 +1,3 @@
 ﻿using System.Reflection;
 
-[assembly: AssemblyVersion("1.9.9.5")]
+[assembly: AssemblyVersion("2.0.0")]
