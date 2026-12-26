@@ -1,9 +1,12 @@
-﻿using MapEditorLibrary.GameMath;
+﻿using MapEditorLibrary.Configuration;
+using MapEditorLibrary.GameMath;
+using MapEditorLibrary.Mutations;
 using MapEditorLibrary.Mutations.Classes.HeightMutations;
+using Microsoft.Xna.Framework;
 
 namespace TSMapEditor.UI.CursorActions.HeightActions;
 
-internal class RaiseCellsCursorAction : CursorAction
+internal class RaiseCellsCursorAction : ChangeCellHeightCursorAction
 {
     public RaiseCellsCursorAction(ICursorActionTarget cursorActionTarget) : base(cursorActionTarget)
     {
@@ -11,16 +14,8 @@ internal class RaiseCellsCursorAction : CursorAction
 
     public override string GetName() => Translate("Name", "Raise Cells");
 
-    public override bool DrawCellCursor => true;
+    protected override Color PreviewColor => Color.Aquamarine;
 
-    public override void LeftClick(Point2D cellCoords)
-    {
-        base.LeftClick(cellCoords);
-
-        Point2D targetCellCoords = cellCoords - new Point2D(CursorActionTarget.BrushSize.Width / 2, CursorActionTarget.BrushSize.Height / 2);
-        bool applyOnArea = KeyboardCommands.Instance.FillTerrain.AreKeysOrModifiersDown(CursorActionTarget.WindowManager.Keyboard);
-
-        var mutation = new RaiseCellsMutation(CursorActionTarget.MutationTarget, targetCellCoords, CursorActionTarget.BrushSize, applyOnArea);
-        CursorActionTarget.MutationManager.PerformMutation(mutation);
-    }
+    protected override Mutation CreateMutation(Point2D origin, BrushSize brush, bool applyOnArea) =>
+        new RaiseCellsMutation(MutationTarget, origin, brush, applyOnArea);
 }

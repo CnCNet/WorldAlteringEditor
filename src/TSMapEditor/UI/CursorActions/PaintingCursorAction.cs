@@ -147,41 +147,4 @@ public abstract class PaintingCursorAction : CursorAction
 
         DrawText(cellCoords, cameraTopLeftPoint, xOffset, yOffset, helpText, Color.Yellow);
     }
-
-    private readonly record struct BorderCell(Point2D Cell, bool TopRight, bool BottomRight, bool BottomLeft, bool TopLeft);
-
-    private static IEnumerable<BorderCell> GetBorder(IReadOnlySet<Point2D> cells)
-    {
-        foreach (Point2D cell in cells)
-        {
-            bool topRight = !cells.Contains(cell + new Point2D(0, -1));
-            bool bottomRight = !cells.Contains(cell + new Point2D(1, 0));
-            bool bottomLeft = !cells.Contains(cell + new Point2D(0, 1));
-            bool topLeft = !cells.Contains(cell + new Point2D(-1, 0));
-            if (topRight || bottomRight || bottomLeft || topLeft)
-                yield return new BorderCell(cell, topRight, bottomRight, bottomLeft, topLeft);
-        }
-    }
-
-    private void DrawOutline(IEnumerable<BorderCell> border, Point2D cameraTopLeftPoint, Color color)
-    {
-        float zoom = (float)CursorActionTarget.Camera.ZoomLevel;
-        var horizontal = new Vector2(Constants.CellSizeX * zoom / 2, 0);
-        var vertical = new Vector2(0, Constants.CellSizeY * zoom / 2);
-
-        foreach (var (cell, topRight, bottomRight, bottomLeft, topLeft) in border)
-        {
-            Point2D world = Is2DMode ? CellMath.CellCenterPointFromCellCoords(cell, Map) : CellMath.CellCenterPointFromCellCoords_3D(cell, Map);
-            Vector2 center = (world - cameraTopLeftPoint).ToXNAVector() * zoom;
-
-            if (topRight)
-                Renderer.DrawLine(center - vertical, center + horizontal, color, 2);
-            if (bottomRight)
-                Renderer.DrawLine(center + horizontal, center + vertical, color, 2);
-            if (bottomLeft)
-                Renderer.DrawLine(center + vertical, center - horizontal, color, 2);
-            if (topLeft)
-                Renderer.DrawLine(center - horizontal, center - vertical, color, 2);
-        }
-    }
 }
