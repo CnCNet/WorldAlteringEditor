@@ -216,6 +216,9 @@ public class TerrainGeneratorTerrainTypeGroup
                 terrainTypes.Add(terrainType);
         });
 
+        if (terrainTypes.Count == 0)
+            return null;
+
         return new TerrainGeneratorTerrainTypeGroup(terrainTypes, openChance, overlapChance);
     }
 }
@@ -318,6 +321,9 @@ public class TerrainGeneratorOverlayGroup
         double openChance = Conversions.DoubleFromString(parts[0], 0.0);
         double overlapChance = Conversions.DoubleFromString(parts[1], 0.0);
         var overlayType = allOverlayTypes.Find(ot => ot.ININame == parts[2]);
+        if (overlayType == null)
+            return null;
+
         List<int> frameIndices = null;
         if (parts.Length > 3)
         {
@@ -369,6 +375,9 @@ public class TerrainGeneratorSmudgeGroup
             if (smudgeType != null)
                 smudgeTypes.Add(smudgeType);
         });
+
+        if (smudgeTypes.Count == 0)
+            return null;
 
         return new TerrainGeneratorSmudgeGroup(smudgeTypes, openChance, overlapChance);
     }
@@ -505,6 +514,8 @@ public class TerrainGenerationMutation : Mutation
         foreach (var terrainTypeGroup in terrainTypeGroups)
         {
             groupIndex++;
+            if (terrainTypeGroup.TerrainTypes.Count == 0)
+                continue;
 
             foreach (Point2D cellCoords in cells)
             {
@@ -532,13 +543,17 @@ public class TerrainGenerationMutation : Mutation
         {
             groupIndex++;
 
+            bool useSelectedTiles = regularTileGroup.TileIndicesInSet is { Count: > 0 };
+            int tileCount = useSelectedTiles ? regularTileGroup.TileIndicesInSet.Count : regularTileGroup.TileSet.TilesInSet;
+            if (tileCount == 0)
+                continue;
+
             foreach (Point2D cellCoords in cells)
             {
-                int indexInSet;
-                if (regularTileGroup.TileIndicesInSet == null || regularTileGroup.TileIndicesInSet.Count == 0)
-                    indexInSet = NextIndex(cellCoords, regularTileGroup.TileSet.TilesInSet);
-                else
-                    indexInSet = regularTileGroup.TileIndicesInSet[NextIndex(cellCoords, regularTileGroup.TileIndicesInSet.Count)];
+                int indexInSet = NextIndex(cellCoords, tileCount);
+                if (useSelectedTiles)
+                    indexInSet = regularTileGroup.TileIndicesInSet[indexInSet];
+
                 int totalIndex = regularTileGroup.TileSet.StartTileIndex + indexInSet;
                 var tile = MutationTarget.Map.TheaterInstance.GetTile(totalIndex);
 
@@ -560,6 +575,11 @@ public class TerrainGenerationMutation : Mutation
         foreach (var overlayGroup in overlayGroups)
         {
             groupIndex++;
+
+            bool useSelectedFrames = overlayGroup.FrameIndices is { Count: > 0 };
+            int frameCount = useSelectedFrames ? overlayGroup.FrameIndices.Count : Map.TheaterInstance.GetOverlayFrameCount(overlayGroup.OverlayType);
+            if (frameCount == 0)
+                continue;
 
             foreach (Point2D cellCoords in cells)
             {
@@ -592,11 +612,9 @@ public class TerrainGenerationMutation : Mutation
 
                 if (NextChance(cellCoords) < chance)
                 {
-                    int frameIndex;
-                    if (overlayGroup.FrameIndices != null && overlayGroup.FrameIndices.Count > 0)
-                        frameIndex = overlayGroup.FrameIndices[NextIndex(cellCoords, overlayGroup.FrameIndices.Count)];
-                    else
-                        frameIndex = NextIndex(cellCoords, MutationTarget.Map.TheaterInstance.GetOverlayFrameCount(overlayGroup.OverlayType));
+                    int frameIndex = NextIndex(cellCoords, frameCount);
+                    if (useSelectedFrames)
+                        frameIndex = overlayGroup.FrameIndices[frameIndex];
 
                     placedOverlayCellCoords.Add(cellCoords);
                     cell.Overlay = new Overlay()
@@ -613,6 +631,8 @@ public class TerrainGenerationMutation : Mutation
         foreach (var smudgeGroup in smudgeGroups)
         {
             groupIndex++;
+            if (smudgeGroup.SmudgeTypes.Count == 0)
+                continue;
 
             foreach (Point2D cellCoords in cells)
             {

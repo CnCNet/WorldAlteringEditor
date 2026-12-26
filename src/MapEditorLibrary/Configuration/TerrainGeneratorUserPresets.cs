@@ -16,10 +16,10 @@ public class TerrainGeneratorUserPresets
 
     private const string ConfigFileName = "TerrainGeneratorUserPresets.ini";
 
-    private List<TerrainGeneratorConfiguration> configurations = new List<TerrainGeneratorConfiguration>();
+    private readonly List<(TerrainGeneratorConfiguration Config, IniSection OriginalSection)> presets = new();
 
     public List<TerrainGeneratorConfiguration> GetConfigurationsForCurrentTheater()
-        => configurations.FindAll(c => c.Theater.Equals(map.LoadedTheaterName, StringComparison.OrdinalIgnoreCase));
+        => presets.Select(p => p.Config).Where(c => c != null && c.Theater.Equals(map.LoadedTheaterName, StringComparison.OrdinalIgnoreCase)).ToList();
 
     private bool isDirty;
 
@@ -40,9 +40,8 @@ public class TerrainGeneratorUserPresets
 
             var config = TerrainGeneratorConfiguration.FromConfigSection(iniSection, map.Rules, map.TheaterInstance.Theater, true);
 
-            if (config != null)
-                configurations.Add(config);
-            else
+            presets.Add((config, iniSection));
+            if (config == null)
                 Logger.Log($"Failed to load terrain generator config from user preset #{i}!");
 
             i++;
@@ -73,12 +72,12 @@ public class TerrainGeneratorUserPresets
 
         IniFile iniFile = new IniFile();
 
-        int i = 0;
-        configurations.ForEach(c =>
+        for (int i = 0; i < presets.Count; i++)
         {
-            iniFile.AddSection(c.GetIniConfigSection("Preset" + i.ToString(CultureInfo.InvariantCulture)));
-            i++;
-        });
+            string sectionName = "Preset" + i.ToString(CultureInfo.InvariantCulture);
+            var (config, originalSection) = presets[i];
+            iniFile.AddSection(originalSection?.Clone(sectionName) ?? config.GetIniConfigSection(sectionName));
+        }
 
         try
         {
@@ -94,22 +93,25 @@ public class TerrainGeneratorUserPresets
         return true;
     }
 
+    private int FindConfigIndex(string name) =>
+        presets.FindIndex(p => p.Config != null && p.Config.Name == name && p.Config.Theater.Equals(map.LoadedTheaterName, StringComparison.OrdinalIgnoreCase));
+
     public void DeleteConfig(string name)
     {
-        int index = configurations.FindIndex(c => c.Name == name && c.Theater.Equals(map.LoadedTheaterName, StringComparison.OrdinalIgnoreCase));
+        int index = FindConfigIndex(name);
         if (index > -1)
         {
-            configurations.RemoveAt(index);
+            presets.RemoveAt(index);
             isDirty = true;
         }
     }
 
     public void AddConfig(TerrainGeneratorConfiguration configuration)
     {
-        if (configurations.Exists(c => c.Name == configuration.Name && c.Theater.Equals(map.LoadedTheaterName, StringComparison.OrdinalIgnoreCase)))
+        if (FindConfigIndex(configuration.Name) >= 0)
             throw new ArgumentException($"A configuration with the name {configuration.Name} already exists!");
 
-        configurations.Add(configuration);
+        presets.Add((configuration, null));
         isDirty = true;
     }
 
