@@ -182,13 +182,13 @@ public class EditorSidebar : EditorWindow
     }
 
     public IReadOnlyList<TreeViewCategory> GetObjectCategories(SidebarMode mode) =>
-        ((ISidebarObjectPanel)modePanels[(int)mode]).ObjectTreeView.Categories;
+        ((ISidebarObjectPanel)modePanels[(int)mode]).ObjectTreeView.AllCategories;
 
     public IEnumerable<TreeViewNode> GetObjectNodes()
     {
         // A type can appear under multiple owners, or in both the vehicle and naval lists.
         return modePanels.Cast<ISidebarObjectPanel>()
-            .SelectMany(panel => panel.ObjectTreeView.Categories)
+            .SelectMany(panel => panel.ObjectTreeView.AllCategories)
             .SelectMany(category => category.Nodes)
             .Where(node => editorState.ObjectOwner != null || node.Tag is not TechnoType)
             .DistinctBy(node => node.Tag);
@@ -202,11 +202,19 @@ public class EditorSidebar : EditorWindow
         for (int i = 0; i < modePanels.Length; i++)
         {
             var panel = (ISidebarObjectPanel)modePanels[i];
-            if (panel.ObjectTreeView.SelectNode(node))
+            var tree = panel.ObjectTreeView;
+            if (!tree.SelectNode(node))
             {
-                lbSelection.SelectedIndex = i;
-                return;
+                // Quick Search can find an object hidden by this panel's filter.
+                if (!tree.IsFiltered || !tree.AllCategories.Any(category => category.Nodes.Contains(node)))
+                    continue;
+
+                panel.SearchBox.Text = panel.SearchBox.Suggestion;
+                tree.SelectNode(node);
             }
+
+            lbSelection.SelectedIndex = i;
+            return;
         }
     }
 
@@ -230,12 +238,56 @@ public class EditorSidebar : EditorWindow
         }
     }
 
-    private void InitPanel(XNAPanel panel)
+    private void InitPanel<T>(T panel) where T : XNAPanel, ISidebarObjectPanel
     {
         panel.Y = lbSelection.Bottom;
         panel.Height = Height - panel.Y;
         panel.Width = Width;
         AddChild(panel);
+
+        var searchBox = panel.SearchBox;
+        var tree = panel.ObjectTreeView;
+        searchBox.TextChanged += (s, e) =>
+        {
+            tree.Filter(searchBox.Text == searchBox.Suggestion ? string.Empty : searchBox.Text);
+            SelectFirstMatch(tree);
+        };
+        searchBox.EnterPressed += (s, e) => SelectFirstMatch(tree);
+    }
+
+    private void SelectFirstMatch(TreeView tree)
+    {
+        if (!tree.IsFiltered)
+            return;
+
+        var category = tree.Categories.FirstOrDefault();
+        var firstMatch = category?.Nodes.FirstOrDefault() ?? category;
+
+        if (firstMatch != null)
+        {
+            tree.SelectNode(firstMatch);
+        }
+        else if (tree.SelectedNode != null)
+        {
+            editorState.CursorAction = null;
+            tree.SelectedNode = null;
+        }
+    }
+
+    /// <summary>
+    /// Switching between a collection and an individual object changes the placement action
+    /// within the same tree. Clear the selection only when leaving the tree's set of actions.
+    /// </summary>
+    internal static void TrackPlacementActions(TreeView tree, EditorState editorState, params CursorAction[] actions)
+    {
+        void CursorActionChanged(object sender, EventArgs e)
+        {
+            if (!actions.Contains(editorState.CursorAction))
+                tree.SelectedNode = null;
+        }
+
+        editorState.CursorActionChanged += CursorActionChanged;
+        tree.OnKilled += (s, e) => editorState.CursorActionChanged -= CursorActionChanged;
     }
 
     public override void Kill()

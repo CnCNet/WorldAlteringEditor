@@ -17,14 +17,13 @@ public sealed class CheckedTreeView : TreeView
     public CheckedTreeView(WindowManager windowManager) : base(windowManager)
     {
         OwnsTextures = false;
+        MatchCategoryNames = true;
         TextBorderDistance = Constants.UIHorizontalSpacing;
         checkBoxLineHeight = Math.Max(LineHeight, UISettings.ActiveSettings.CheckBoxCheckedTexture.Height) + 4;
     }
 
     private readonly int checkBoxLineHeight;
     private readonly HashSet<TreeViewNode> checkedNodes = [];
-    private List<TreeViewCategory> allCategories = [];
-    private string filter = string.Empty;
     private TreeViewNode lastClickedNode;
 
     public bool AllowMultiple { get; private set; }
@@ -36,8 +35,6 @@ public sealed class CheckedTreeView : TreeView
         AllowMultiple = allowMultiple;
         LineHeight = allowMultiple ? checkBoxLineHeight : Constants.UITreeViewLineHeight;
         HoverOpacity = allowMultiple ? 1f : 0.5f;
-        allCategories = categories;
-        filter = string.Empty;
         checkedNodes.Clear();
 
         TreeViewNode selectedNode = null;
@@ -55,7 +52,7 @@ public sealed class CheckedTreeView : TreeView
         if (checkedNodes.Count == 0 && selectedNode == null && categories.Count > 0)
             categories[0].IsOpened = true;
 
-        ShowCategories(allCategories);
+        SetCategories(categories);
 
         if (selectedNode != null)
             SelectNode(selectedNode);
@@ -79,49 +76,10 @@ public sealed class CheckedTreeView : TreeView
         OnSelectedItemChanged();
     }
 
-    /// <summary>
-    /// A matching category shows all its items. Otherwise its checkbox acts
-    /// only on matching items, leaving checks outside the filter untouched.
-    /// </summary>
-    public void Filter(string text)
+    protected override void ShowCategories(IReadOnlyList<TreeViewCategory> categories)
     {
-        text = text.Trim();
-        if (filter == text)
-            return;
-
-        filter = text;
-        if (filter.Length == 0)
-        {
-            ShowCategories(allCategories);
-
-            if (SelectedNode != null)
-                SelectNode(SelectedNode);
-
-            return;
-        }
-
-        var matches = new List<TreeViewCategory>();
-
-        foreach (var category in allCategories)
-        {
-            var nodes = category.Text.Contains(filter, StringComparison.OrdinalIgnoreCase)
-                ? category.Nodes
-                : category.Nodes.FindAll(node => node.Text.Contains(filter, StringComparison.OrdinalIgnoreCase));
-
-            if (nodes.Count > 0)
-                matches.Add(new TreeViewCategory { Text = category.Text, Nodes = nodes, IsOpened = true });
-        }
-
-        ShowCategories(matches);
-    }
-
-    private void ShowCategories(List<TreeViewCategory> categories)
-    {
-        Categories = categories;
         lastClickedNode = null;
-        HoveredNode = null;
-        ViewTop = 0;
-        RefreshScrollbar();
+        base.ShowCategories(categories);
     }
 
     public override void OnLeftClick(InputEventArgs inputEventArgs)

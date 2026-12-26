@@ -46,9 +46,6 @@ class SmudgeListPanel : XNAPanel, ISidebarObjectPanel
         SearchBox.Height = Constants.UITextBoxHeight;
         SearchBox.Suggestion = Translate(this, "SearchSmudges", "Search smudge... (CTRL + F)");
         AddChild(SearchBox);
-        SearchBox.TextChanged += SearchBox_TextChanged;
-        SearchBox.EnterPressed += SearchBox_EnterPressed;
-        UIHelpers.AddSearchTipsBoxToControl(SearchBox);
 
         ObjectTreeView = new TreeView(WindowManager);
         ObjectTreeView.Name = nameof(ObjectTreeView);
@@ -63,8 +60,7 @@ class SmudgeListPanel : XNAPanel, ISidebarObjectPanel
         ObjectTreeView.SelectedItemChanged += ObjectTreeView_SelectedItemChanged;
         smudgePlacementAction = new PlaceSmudgeCursorAction(cursorActionTarget);
         smudgeCollectionPlacementAction = new PlaceSmudgeCollectionCursorAction(cursorActionTarget);
-        smudgeCollectionPlacementAction.ActionExited += (s, e) => ObjectTreeView.SelectedNode = null;
-        smudgePlacementAction.ActionExited += (s, e) => ObjectTreeView.SelectedNode = null;
+        EditorSidebar.TrackPlacementActions(ObjectTreeView, EditorState, smudgePlacementAction, smudgeCollectionPlacementAction);
 
         InitSmudges();
 
@@ -134,19 +130,6 @@ class SmudgeListPanel : XNAPanel, ISidebarObjectPanel
     {
         if (Enabled)
             ObjectTreeView.SelectPreviousNode();
-    }
-
-    private void SearchBox_EnterPressed(object sender, EventArgs e)
-    {
-        ObjectTreeView.FindNode(SearchBox.Text, true);
-    }
-
-    private void SearchBox_TextChanged(object sender, EventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(SearchBox.Text) || SearchBox.Text == SearchBox.Suggestion)
-            return;
-
-        ObjectTreeView.FindNode(SearchBox.Text, false);
     }
 
     private Texture2D GetSidebarTextureForSmudge(SmudgeType smudgeType, RenderTarget2D renderTarget)
@@ -243,7 +226,7 @@ class SmudgeListPanel : XNAPanel, ISidebarObjectPanel
             category.Nodes = category.Nodes.OrderBy(n => n.Text).ToList();
         }
 
-        categories.ForEach(ObjectTreeView.AddCategory);
+        ObjectTreeView.SetCategories(categories);
 
         renderTarget.Dispose();
     }

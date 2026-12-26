@@ -90,7 +90,6 @@ public class TileSelector : EditorWindow
         tbSearch.Width = Constants.TileSetListWidth - btnSort.Width;
         tbSearch.Suggestion = Translate(this, "SearchTileSets", "Search TileSet...");
         AddChild(tbSearch);
-        UIHelpers.AddSearchTipsBoxToControl(tbSearch);
 
         lbTileSetList = new TileSetListBox(WindowManager, theaterGraphics.Theater.TileSets.Count);
         lbTileSetList.Name = nameof(lbTileSetList);

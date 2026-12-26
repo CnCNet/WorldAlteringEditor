@@ -50,9 +50,6 @@ public class OverlayListPanel : XNAPanel, ISidebarObjectPanel
         SearchBox.Height = Constants.UITextBoxHeight;
         SearchBox.Suggestion = Translate(this, "SearchOverlay", "Search overlay... (CTRL + F)");
         AddChild(SearchBox);
-        SearchBox.TextChanged += SearchBox_TextChanged;
-        SearchBox.EnterPressed += SearchBox_EnterPressed;
-        UIHelpers.AddSearchTipsBoxToControl(SearchBox);
 
         ObjectTreeView = new TreeView(WindowManager);
         ObjectTreeView.Name = nameof(ObjectTreeView);
@@ -67,9 +64,7 @@ public class OverlayListPanel : XNAPanel, ISidebarObjectPanel
         overlayCollectionPlacementAction = new OverlayCollectionPlacementAction(cursorActionTarget);
         connectedOverlayPlacementAction = new ConnectedOverlayPlacementAction(cursorActionTarget);
         ObjectTreeView.SelectedItemChanged += ObjectTreeView_SelectedItemChanged;
-        overlayCollectionPlacementAction.ActionExited += (s, e) => ObjectTreeView.SelectedNode = null;
-        connectedOverlayPlacementAction.ActionExited += (s, e) => ObjectTreeView.SelectedNode = null;
-        overlayPlacementAction.ActionExited += (s, e) => ObjectTreeView.SelectedNode = null;
+        EditorSidebar.TrackPlacementActions(ObjectTreeView, EditorState, overlayPlacementAction, overlayCollectionPlacementAction, connectedOverlayPlacementAction);
 
         InitOverlays();
 
@@ -144,19 +139,6 @@ public class OverlayListPanel : XNAPanel, ISidebarObjectPanel
     {
         if (Enabled)
             ObjectTreeView.SelectPreviousNode();
-    }
-
-    private void SearchBox_EnterPressed(object sender, EventArgs e)
-    {
-        ObjectTreeView.FindNode(SearchBox.Text, true);
-    }
-
-    private void SearchBox_TextChanged(object sender, EventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(SearchBox.Text) || SearchBox.Text == SearchBox.Suggestion)
-            return;
-
-        ObjectTreeView.FindNode(SearchBox.Text, false);
     }
 
     private Texture2D GetSidebarTextureForOverlay(OverlayType overlayType, RenderTarget2D renderTarget, int defaultFrameNumber = 0, bool remap = false)
@@ -324,7 +306,7 @@ public class OverlayListPanel : XNAPanel, ISidebarObjectPanel
             category.Nodes = category.Nodes.OrderBy(n => n.Text).ToList();
         }
 
-        categories.ForEach(c => ObjectTreeView.AddCategory(c));
+        ObjectTreeView.SetCategories(categories);
 
         renderTarget.Dispose();
     }

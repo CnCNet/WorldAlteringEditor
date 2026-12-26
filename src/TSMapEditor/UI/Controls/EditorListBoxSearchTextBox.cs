@@ -13,12 +13,15 @@ public class EditorListBoxSearchTextBox : EditorSuggestionTextBox
 
     public XNAListBox ListBox { get; set; }
 
+    public string SearchText => Text == Suggestion ? string.Empty : Text.Trim();
+
     private void EditorListBoxSearchTextBox_TextChanged(object sender, EventArgs e)
     {
         if (ListBox == null)
             return;
 
-        if (string.IsNullOrWhiteSpace(Text) || Text == Suggestion)
+        string searchText = SearchText;
+        if (searchText.Length == 0)
         {
             foreach (var item in ListBox.Items)
             {
@@ -36,7 +39,7 @@ public class EditorListBoxSearchTextBox : EditorSuggestionTextBox
             for (int i = 0; i < ListBox.Items.Count; i++)
             {
                 var item = ListBox.Items[i];
-                item.Visible = item.Text.Contains(Text, StringComparison.OrdinalIgnoreCase);
+                item.Visible = item.Text.Contains(searchText, StringComparison.OrdinalIgnoreCase);
 
                 if (item.Visible && ListBox.SelectedIndex == -1)
                     ListBox.SelectedIndex = i;

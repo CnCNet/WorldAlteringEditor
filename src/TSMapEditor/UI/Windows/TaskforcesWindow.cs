@@ -41,7 +41,7 @@ public class TaskforcesWindow : INItializableWindow, IOpenable
     private EditorListBox lbUnitEntries;
     private XNALabel lblCost;
     private EditorNumberTextBox tbUnitCount;
-    private EditorSuggestionTextBox tbSearchUnit;
+    private EditorListBoxSearchTextBox tbSearchUnit;
     private EditorListBox lbUnitType;
 
     private XNAContextMenu unitListContextMenu;
@@ -75,10 +75,9 @@ public class TaskforcesWindow : INItializableWindow, IOpenable
         lbUnitEntries = FindChild<EditorListBox>(nameof(lbUnitEntries));
         lblCost = FindChild<XNALabel>(nameof(lblCost));
         tbUnitCount = FindChild<EditorNumberTextBox>(nameof(tbUnitCount));
-        tbSearchUnit = FindChild<EditorSuggestionTextBox>(nameof(tbSearchUnit));
-        UIHelpers.AddSearchTipsBoxToControl(tbSearchUnit);
-
+        tbSearchUnit = FindChild<EditorListBoxSearchTextBox>(nameof(tbSearchUnit));
         lbUnitType = FindChild<EditorListBox>(nameof(lbUnitType));
+        tbSearchUnit.ListBox = lbUnitType;
 
         var btnNewTaskForce = FindChild<EditorButton>("btnNewTaskForce");
         btnNewTaskForce.LeftClick += BtnNewTaskForce_LeftClick;
@@ -95,15 +94,28 @@ public class TaskforcesWindow : INItializableWindow, IOpenable
         var btnDeleteUnit = FindChild<EditorButton>("btnDeleteUnit");
         btnDeleteUnit.LeftClick += BtnDeleteUnit_LeftClick;
 
-        ListUnits();
+        var types = map.Rules.AircraftTypes.Concat<TechnoType>(map.Rules.InfantryTypes).Concat(map.Rules.UnitTypes);
+        foreach (var type in types.OrderBy(t => t.ININame))
+            lbUnitType.AddItem(new XNAListBoxItem($"{type.ININame} ({type.GetEditorDisplayName()})") { Tag = type });
 
         tbFilter.TextChanged += (s, e) => ListTaskForces();
 
         lbTaskForces.SelectedIndexChanged += LbTaskForces_SelectedIndexChanged;
         lbUnitEntries.SelectedIndexChanged += LbUnitEntries_SelectedIndexChanged;
 
-        tbSearchUnit.TextChanged += TbSearchUnit_TextChanged;
-        tbSearchUnit.EnterPressed += TbSearchUnit_EnterPressed;
+        tbSearchUnit.TextChanged += (s, e) =>
+        {
+            if (tbSearchUnit.SearchText.Length == 0)
+                RevealUnitType();
+        };
+        tbSearchUnit.EnterPressed += (s, e) =>
+        {
+            if (tbSearchUnit.SearchText.Length == 0)
+                return;
+
+            lbUnitType.SelectedIndex = lbUnitType.Items.FindIndex(item => item.Visible);
+            lbUnitType.ViewTop = 0;
+        };
 
         lbUnitType.SelectedIndexChanged += LbUnitType_SelectedIndexChanged;
         tbUnitCount.TextChanged += TbUnitCount_TextChanged;
@@ -273,7 +285,7 @@ public class TaskforcesWindow : INItializableWindow, IOpenable
             new TaskForceTechnoEntry() 
             { 
                 Count = 1, 
-                TechnoType = (TechnoType)lbUnitType.Items[0].Tag 
+                TechnoType = (TechnoType)lbUnitType.Items[0].Tag
             });
 
         EditTaskForce(editedTaskForce);
@@ -411,7 +423,7 @@ public class TaskforcesWindow : INItializableWindow, IOpenable
             return;
         }
 
-        var taskForceTechno = editedTaskForce.TechnoTypes[lbUnitEntries.SelectedIndex];
+        var taskForceTechno = (TaskForceTechnoEntry)unitEntry.Tag;
         taskForceTechno.TechnoType = (TechnoType)lbUnitType.SelectedItem.Tag;
         unitEntry.Text = GetUnitEntryText(taskForceTechno);
         RefreshTaskForceCost();
@@ -425,7 +437,7 @@ public class TaskforcesWindow : INItializableWindow, IOpenable
             return;
         }
 
-        var taskForceTechno = editedTaskForce.TechnoTypes[lbUnitEntries.SelectedIndex];
+        var taskForceTechno = (TaskForceTechnoEntry)unitEntry.Tag;
         taskForceTechno.Count = tbUnitCount.Value;
         unitEntry.Text = GetUnitEntryText(taskForceTechno);
         RefreshTaskForceCost();
@@ -440,12 +452,12 @@ public class TaskforcesWindow : INItializableWindow, IOpenable
             return;
         }
 
-        var taskForceTechno = editedTaskForce.TechnoTypes[lbUnitEntries.SelectedIndex];
+        var taskForceTechno = (TaskForceTechnoEntry)unitEntry.Tag;
 
-        lbUnitType.SelectedIndexChanged -= LbUnitType_SelectedIndexChanged;
-        lbUnitType.SelectedIndex = lbUnitType.Items.FindIndex(u => ((TechnoType)u.Tag) == taskForceTechno.TechnoType);
-        lbUnitType.ViewTop = lbUnitType.SelectedIndex * lbUnitType.LineHeight;
-        lbUnitType.SelectedIndexChanged += LbUnitType_SelectedIndexChanged;
+        if (tbSearchUnit.SearchText.Length > 0)
+            tbSearchUnit.Text = tbSearchUnit.Suggestion;
+        else
+            RevealUnitType();
 
         tbUnitCount.TextChanged -= TbUnitCount_TextChanged;
         tbUnitCount.Value = taskForceTechno.Count;
@@ -467,51 +479,17 @@ public class TaskforcesWindow : INItializableWindow, IOpenable
         EditTaskForce((TaskForce)selectedItem.Tag);
     }
 
-    private void TbSearchUnit_EnterPressed(object sender, System.EventArgs e)
+    private void RevealUnitType()
     {
-        if (string.IsNullOrWhiteSpace(tbSearchUnit.Text) || tbSearchUnit.Text == tbSearchUnit.Suggestion)
-            return;
-
-        FindNextMatchingUnit();
-    }
-
-    private void TbSearchUnit_TextChanged(object sender, System.EventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(tbSearchUnit.Text) || tbSearchUnit.Text == tbSearchUnit.Suggestion)
-            return;
-
-        lbUnitType.SelectedIndex = -1;
-        FindNextMatchingUnit();
-    }
-
-    private void FindNextMatchingUnit()
-    {
-        for (int i = lbUnitType.SelectedIndex + 1; i < lbUnitType.Items.Count; i++)
+        // A search with no matches clears the list selection but leaves the entry unchanged.
+        if (lbUnitEntries.SelectedItem?.Tag is TaskForceTechnoEntry entry)
         {
-            var gameObjectType = (TechnoType)lbUnitType.Items[i].Tag;
-
-            if (gameObjectType.ININame.ToUpperInvariant().Contains(tbSearchUnit.Text.ToUpperInvariant()) ||
-                gameObjectType.GetEditorDisplayName().ToUpperInvariant().Contains(tbSearchUnit.Text.ToUpperInvariant()))
-            {
-                lbUnitType.SelectedIndex = i;
-                lbUnitType.ViewTop = lbUnitType.SelectedIndex * lbUnitType.LineHeight;
-                break;
-            }
+            lbUnitType.SelectedIndexChanged -= LbUnitType_SelectedIndexChanged;
+            lbUnitType.SelectedIndex = lbUnitType.Items.FindIndex(item => item.Tag == entry.TechnoType);
+            lbUnitType.SelectedIndexChanged += LbUnitType_SelectedIndexChanged;
         }
-    }
 
-    private void ListUnits()
-    {
-        var gameObjectTypeList = new List<GameObjectType>();
-        gameObjectTypeList.AddRange(map.Rules.AircraftTypes);
-        gameObjectTypeList.AddRange(map.Rules.InfantryTypes);
-        gameObjectTypeList.AddRange(map.Rules.UnitTypes);
-        gameObjectTypeList = gameObjectTypeList.OrderBy(g => g.ININame).ToList();
-
-        foreach (GameObjectType objectType in gameObjectTypeList)
-        {
-            lbUnitType.AddItem(new XNAListBoxItem() { Text = objectType.ININame + " (" + objectType.GetEditorDisplayName() + ")", Tag = objectType });
-        }
+        lbUnitType.ScrollToSelectedElement();
     }
 
     public void Open()
@@ -628,7 +606,7 @@ public class TaskforcesWindow : INItializableWindow, IOpenable
             if (taskForceTechno == null)
                 break;
 
-            lbUnitEntries.AddItem(GetUnitEntryText(taskForceTechno));
+            lbUnitEntries.AddItem(new XNAListBoxItem(GetUnitEntryText(taskForceTechno)) { Tag = taskForceTechno });
         }
 
         lbUnitEntries.SelectedIndexChanged += LbUnitEntries_SelectedIndexChanged;

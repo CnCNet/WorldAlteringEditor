@@ -47,9 +47,6 @@ public class TerrainObjectListPanel : XNAPanel, ISidebarObjectPanel
         SearchBox.Height = Constants.UITextBoxHeight;
         SearchBox.Suggestion = Translate(this, "SearchTerrainObjects", "Search object... (CTRL + F)");
         AddChild(SearchBox);
-        SearchBox.TextChanged += SearchBox_TextChanged;
-        SearchBox.EnterPressed += SearchBox_EnterPressed;
-        UIHelpers.AddSearchTipsBoxToControl(SearchBox);
 
         ObjectTreeView = new TreeView(WindowManager);
         ObjectTreeView.Name = nameof(ObjectTreeView);
@@ -64,8 +61,7 @@ public class TerrainObjectListPanel : XNAPanel, ISidebarObjectPanel
         terrainObjectPlacementAction = new TerrainObjectPlacementAction(cursorActionTarget);
         terrainObjectCollectionPlacementAction = new TerrainObjectCollectionPlacementAction(cursorActionTarget);
         ObjectTreeView.SelectedItemChanged += ObjectTreeView_SelectedItemChanged;
-        terrainObjectCollectionPlacementAction.ActionExited += (s, e) => ObjectTreeView.SelectedNode = null;
-        terrainObjectPlacementAction.ActionExited += (s, e) => ObjectTreeView.SelectedNode = null;
+        EditorSidebar.TrackPlacementActions(ObjectTreeView, EditorState, terrainObjectPlacementAction, terrainObjectCollectionPlacementAction);
 
         InitTerrainObjects();
 
@@ -129,19 +125,6 @@ public class TerrainObjectListPanel : XNAPanel, ISidebarObjectPanel
             terrainObjectPlacementAction.TerrainType = terrainType;
             EditorState.CursorAction = terrainObjectPlacementAction;
         }
-    }
-
-    private void SearchBox_EnterPressed(object sender, EventArgs e)
-    {
-        ObjectTreeView.FindNode(SearchBox.Text, true);
-    }
-
-    private void SearchBox_TextChanged(object sender, EventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(SearchBox.Text) || SearchBox.Text == SearchBox.Suggestion)
-            return;
-
-        ObjectTreeView.FindNode(SearchBox.Text, false);
     }
 
     private Texture2D GetSidebarTextureForTerrainType(TerrainType terrainType, RenderTarget2D renderTarget)
@@ -234,7 +217,7 @@ public class TerrainObjectListPanel : XNAPanel, ISidebarObjectPanel
 
         renderTarget.Dispose();
 
-        categories.ForEach(ObjectTreeView.AddCategory);
+        ObjectTreeView.SetCategories(categories);
     }
 
     private TreeViewCategory FindOrMakeCategory(string categoryName, List<TreeViewCategory> categoryList)

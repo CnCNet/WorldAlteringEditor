@@ -46,8 +46,6 @@ public abstract class SelectObjectWindow<T> : INItializableWindow
         }
 
         tbSearch = FindChild<EditorListBoxSearchTextBox>(nameof(tbSearch));
-        UIHelpers.AddSearchTipsBoxToControl(tbSearch);
-
         lbObjectList = FindChild<EditorListBox>(nameof(lbObjectList));
         tbSearch.ListBox = lbObjectList;
 

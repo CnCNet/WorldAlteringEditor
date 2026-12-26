@@ -127,72 +127,97 @@ public class TreeView : EditorPanel
         }
     }
 
-    public List<TreeViewCategory> Categories { get; set; } = new List<TreeViewCategory>();
+    private string filter = string.Empty;
 
-    public void AddCategory(TreeViewCategory category)
+    /// <summary>
+    /// All categories.
+    /// </summary>
+    public IReadOnlyList<TreeViewCategory> AllCategories { get; private set; } = [];
+
+    /// <summary>
+    /// The categories currently displayed, with only matching nodes when filtered.
+    /// </summary>
+    public IReadOnlyList<TreeViewCategory> Categories { get; private set; } = [];
+
+    public bool IsFiltered => filter.Length > 0;
+    protected bool MatchCategoryNames { get; init; }
+
+    public void SetCategories(List<TreeViewCategory> categories)
     {
-        Categories.Add(category);
+        AllCategories = categories;
+        filter = string.Empty;
+        ShowCategories(categories);
     }
 
-    public void SelectNextNode()
+    public void Filter(string text)
     {
-        if (Categories.Count == 0)
+        text = text.Trim();
+        if (filter == text)
             return;
 
-        if (SelectedNode == null)
-            return;
-
-        bool selectedNodeFound = false;
-
-        foreach (var category in Categories)
+        filter = text;
+        if (!IsFiltered)
         {
-            for (int i = 0; i < category.Nodes.Count; i++)
-            {
-                if (category.Nodes[i] == SelectedNode)
-                {
-                    selectedNodeFound = true;
+            ShowCategories(AllCategories);
 
-                    if (category.Nodes.Count > i + 1)
-                    {
-                        SelectedNode = category.Nodes[i + 1];
-                        break;
-                    }
-                }
-            }
+            if (SelectedNode != null)
+                SelectNode(SelectedNode);
 
-            if (selectedNodeFound)
-                break;
+            return;
         }
+
+        var matches = new List<TreeViewCategory>();
+
+        foreach (var category in AllCategories)
+        {
+            // Sidebar erasers are selectable rows without children.
+            if (category.Nodes.Count == 0)
+            {
+                if (category.Tag != null && category.Text.Contains(filter, StringComparison.OrdinalIgnoreCase))
+                    matches.Add(category);
+
+                continue;
+            }
+
+            var nodes = MatchCategoryNames && category.Text.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                ? category.Nodes
+                : category.Nodes.FindAll(node => node.Text.Contains(filter, StringComparison.OrdinalIgnoreCase));
+
+            if (nodes.Count > 0)
+                matches.Add(new TreeViewCategory { Text = category.Text, Nodes = nodes, IsOpened = true });
+        }
+
+        ShowCategories(matches);
     }
 
-    public void SelectPreviousNode()
+    protected virtual void ShowCategories(IReadOnlyList<TreeViewCategory> categories)
     {
-        if (Categories.Count == 0)
-            return;
+        Categories = categories;
+        HoveredNode = null;
+        ViewTop = 0;
+        RefreshScrollbar();
+    }
 
+    public void SelectNextNode() => SelectAdjacentNode(1);
+
+    public void SelectPreviousNode() => SelectAdjacentNode(-1);
+
+    private void SelectAdjacentNode(int step)
+    {
         if (SelectedNode == null)
             return;
 
-        bool selectedNodeFound = false;
-
         foreach (var category in Categories)
         {
-            for (int i = 0; i < category.Nodes.Count; i++)
-            {
-                if (category.Nodes[i] == SelectedNode)
-                {
-                    selectedNodeFound = true;
+            int index = category.Nodes.IndexOf(SelectedNode);
+            if (index < 0)
+                continue;
 
-                    if (i > 0)
-                    {
-                        SelectedNode = category.Nodes[i - 1];
-                        break;
-                    }
-                }
-            }
+            int nextIndex = index + step;
+            if (nextIndex >= 0 && nextIndex < category.Nodes.Count)
+                SelectNode(category.Nodes[nextIndex]);
 
-            if (selectedNodeFound)
-                break;
+            return;
         }
     }
 
@@ -208,72 +233,47 @@ public class TreeView : EditorPanel
     }
 
     /// <summary>
-    /// Finds a node from the tree view with the specified text.
+    /// Selects a node in the current view, expanding its category and scrolling it into view.
     /// </summary>
-    /// <param name="text">The search term.</param>
-    /// <param name="findNext">Whether the find the next matching node that follows the currently selected node.
-    /// If set to false, then simply finds the first matching node.</param>
-    public void FindNode(string text, bool findNext) => FindNode(node => node.Text.Contains(text, StringComparison.OrdinalIgnoreCase), findNext);
-
-    public bool SelectNode(TreeViewNode node) => FindNode(candidate => candidate == node, false);
-
-    private bool FindNode(Predicate<TreeViewNode> condition, bool findNext)
+    public bool SelectNode(TreeViewNode node)
     {
-        ArgumentNullException.ThrowIfNull(condition);
-
-        TreeViewNode foundNode = null;
-        int accumulatedHeight = 0;
-        bool selectedFound = false;
-
+        int y = 0;
         foreach (var category in Categories)
         {
-            accumulatedHeight += CategoryHeight;
-
-            for (int i = 0; i < category.Nodes.Count; i++)
+            if (category == node && category.Nodes.Count == 0)
             {
-                var currentNode = category.Nodes[i];
-
-                if (condition(currentNode))
-                {
-                    if (findNext && currentNode == SelectedNode)
-                    {
-                        selectedFound = true;
-                    }
-                    else if (!findNext || (findNext && selectedFound))
-                    {
-                        foundNode = currentNode;
-                        accumulatedHeight += i * LineHeight;
-                        category.IsOpened = true;
-                        break;
-                    }
-                }
+                SelectRow(node, y, CategoryHeight);
+                return true;
             }
 
-            if (foundNode != null)
-                break;
+            y += CategoryHeight;
+
+            int index = category.Nodes.IndexOf(node);
+            if (index >= 0)
+            {
+                category.IsOpened = true;
+                SelectRow(node, y + index * LineHeight, LineHeight);
+                return true;
+            }
 
             if (category.IsOpened)
-                accumulatedHeight += category.Nodes.Count * LineHeight;
+                y += category.Nodes.Count * LineHeight;
         }
 
-        if (foundNode != null)
-        {
-            SelectedNode = foundNode;
+        return false;
+    }
 
-            // Scroll the view to the found item
-            if (accumulatedHeight + LineHeight + MARGIN > ViewTop + Height)
-            {
-                ViewTop += accumulatedHeight + LineHeight + MARGIN - (ViewTop + Height);
-            }
-            else if (accumulatedHeight < ViewTop)
-            {
-                ViewTop = accumulatedHeight - LineHeight;
-            }
+    private void SelectRow(TreeViewNode node, int y, int height)
+    {
+        SelectedNode = node;
 
-            RefreshScrollbar();
-        }
+        int viewHeight = Height - MARGIN * 2;
+        if (y + height > ViewTop + viewHeight)
+            ViewTop = y + height - viewHeight;
+        else if (y < ViewTop)
+            ViewTop = y;
 
-        return foundNode != null;
+        RefreshScrollbar();
     }
 
     private int GetTotalContentHeight()
@@ -341,9 +341,8 @@ public class TreeView : EditorPanel
 
     private void DisposeTextures()
     {
-        for (int i = 0; i < Categories.Count; i++)
+        foreach (var category in AllCategories)
         {
-            var category = Categories[i];
             if (category.Texture != null)
             {
                 category.Texture.Dispose();

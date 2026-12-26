@@ -76,9 +76,6 @@ public abstract class ObjectListPanel : XNAPanel, ISidebarObjectPanel
         SearchBox.Height = Constants.UITextBoxHeight;
         SearchBox.Suggestion = Translate(this, "SearchObject", "Search object... (CTRL + F)");
         AddChild(SearchBox);
-        SearchBox.TextChanged += SearchBox_TextChanged;
-        SearchBox.EnterPressed += SearchBox_EnterPressed;
-        UIHelpers.AddSearchTipsBoxToControl(SearchBox);
 
         ObjectTreeView = new TreeView(WindowManager);
         ObjectTreeView.Name = nameof(ObjectTreeView);
@@ -148,19 +145,6 @@ public abstract class ObjectListPanel : XNAPanel, ISidebarObjectPanel
     }
 
     protected abstract void ObjectSelected();
-
-    private void SearchBox_EnterPressed(object sender, EventArgs e)
-    {
-        ObjectTreeView.FindNode(SearchBox.Text, true);
-    }
-
-    private void SearchBox_TextChanged(object sender, EventArgs e)
-    {
-        if (string.IsNullOrWhiteSpace(SearchBox.Text) || SearchBox.Text == SearchBox.Suggestion)
-            return;
-
-        ObjectTreeView.FindNode(SearchBox.Text, false);
-    }
 
     protected abstract void InitObjects();
 
@@ -317,7 +301,7 @@ public abstract class ObjectListPanel : XNAPanel, ISidebarObjectPanel
             sideCategories[i].Nodes = sideCategories[i].Nodes.OrderBy(n => n.Text).ToList();
 
         sideCategories = sideCategories.OrderBy(c => Map.EditorConfig.EditorRulesIni.GetIntValue("ObjectCategoryPriorities", c.Text, int.MaxValue)).ToList();
-        sideCategories.ForEach(c => ObjectTreeView.AddCategory(c));
+        ObjectTreeView.SetCategories(sideCategories);
     }
 
     private TreeViewCategory FindOrMakeCategory(string categoryName, List<TreeViewCategory> categoryList)
