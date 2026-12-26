@@ -24,6 +24,7 @@ public class DrawConnectedTilesMutation : Mutation
 
         // A mirrored path can start on lower ground than the original.
         originLevel = baseLevel ?? Math.Clamp(originTile.Level + extraHeight, 0, Constants.MaxMapHeightLevel);
+        baseLowered = originLevel < originTile.Level;
     }
 
     private struct ConnectedTileUndoData
@@ -40,6 +41,7 @@ public class DrawConnectedTilesMutation : Mutation
     private readonly HashSet<Point2D> affectedCellCoords = new HashSet<Point2D>();
     private readonly ConnectedTilePlan plan;
     private readonly int originLevel;
+    private readonly bool baseLowered;
     private readonly int randomSeed;
     private readonly bool autoFillInterior;
     private IReadOnlyList<CellPlacement> cellPlacements;
@@ -144,13 +146,16 @@ public class DrawConnectedTilesMutation : Mutation
             }
         }
 
-        bool canRaise = plan.Type.RaiseInterior && !Constants.IsFlatWorld;
-        if (autoFillInterior && plan.IsClosed && placements.Count > 0 && (plan.Type.FillInterior.Count > 0 || canRaise))
+        bool canFill = plan.Type.FillInterior.Count > 0;
+        bool canAdjustHeight = plan.Type.RaiseInterior && !Constants.IsFlatWorld;
+        if (autoFillInterior && plan.IsClosed && placements.Count > 0 && (canFill || canAdjustHeight))
         {
-            if (plan.FacesInward())
-                FillInterior(placements, random);
-            else if (canRaise)
-                RaiseInterior(placements);
+            bool inward = plan.FacesInward();
+            if (inward && canFill && TryFillInterior(placements, random))
+                return placements;
+
+            if (canAdjustHeight && (!inward || baseLowered))
+                AdjustInteriorHeight(placements, lower: inward);
         }
 
         return placements;
@@ -186,32 +191,35 @@ public class DrawConnectedTilesMutation : Mutation
         return tiles;
     }
 
-    private void FillInterior(List<CellPlacement> placements, Random random)
+    private bool TryFillInterior(List<CellPlacement> placements, Random random)
     {
         var tiles = GetFillTiles();
         if (tiles.Count == 0)
-            return;
+            return false;
 
         foreach (Point2D cell in GetInteriorCells(placements))
         {
             var tile = tiles[random.Next(tiles.Count)];
             placements.Add(new CellPlacement(cell, tile.TileIndex, 0, tile.Height));
         }
+
+        return true;
     }
 
-    private void RaiseInterior(List<CellPlacement> placements)
+    private void AdjustInteriorHeight(List<CellPlacement> placements, bool lower)
     {
         // A single cliff piece can contain only the base or only the top.
-        byte height = placements.Max(placement => placement.Height);
-        if (height == 0)
+        byte cliffHeight = placements.Max(placement => placement.Height);
+        if (cliffHeight == 0)
             return;
 
-        byte topLevel = GetLevel(height);
+        byte height = lower ? (byte)0 : cliffHeight;
+        byte targetLevel = GetLevel(height);
 
         foreach (Point2D cell in GetInteriorCells(placements))
         {
             var tile = Map.GetTile(cell);
-            if (tile != null && tile.Level < topLevel)
+            if (tile != null && (lower ? tile.Level > targetLevel : tile.Level < targetLevel))
                 placements.Add(new CellPlacement(cell, tile.TileIndex, tile.SubTileIndex, height));
         }
     }

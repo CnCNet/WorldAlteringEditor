@@ -12,6 +12,14 @@ To paint terrain, select a tile from either the top bar or from the TileSet sele
 
 **To fill an enclosed area**, select a 1x1 sized tile and click on the area while holding Ctrl. This logic is similar to the "bucket tool" in MS Paint and many other image and map editors.
 
+### Lowering the ground inside cliffs
+
+With *Auto-Fill Interior Formations* enabled, draw a loop of cliffs with the Connected Tile Tool and click the first point to close it. Use `Tab` if needed to face the cliffs inward. Press `Page Down` to lower the cliff base below the starting ground level, then press `Enter` to confirm.
+
+The ground inside follows the cliff base. For example, on level 4, one press lowers the interior to level 3. Cells already below the new base keep their height. Water cliffs still fill the interior with water when available.
+
+This works for cliff types with `RaiseInterior=yes` in `ConnectedTileDrawer.ini`. Facing the cliffs outward raises lower ground inside the loop to the cliff top.
+
 ### Painting water
 
 To paint water, select the Water TileSet from the TileSet selector in the bottom of the screen. Then, select a tile and paint. You can increase the brush size to cover larger areas, or use the fill functionality mentioned above.
