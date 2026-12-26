@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using TSMapEditor.Settings;
 
 namespace TSMapEditor.UI.CursorActions;
 
@@ -514,7 +515,8 @@ public class DrawConnectedTilesCursorAction : CursorAction
             return (null, GetPlanFailureText(result));
 
         int? baseLevel = path.StartAnchor?.BaseLevel ?? path.EndAnchor?.BaseLevel;
-        var mutation = new DrawConnectedTilesMutation(MutationTarget, result.Plan, randomSeed, extraHeight, baseLevel);
+        var mutation = new DrawConnectedTilesMutation(MutationTarget, result.Plan, randomSeed, extraHeight, baseLevel,
+            UserSettings.Instance.AutoFillInteriorFormations);
 
         // The planner uses configured foundations, which can differ from the subtiles actually written.
         var placementCells = mutation.GetPlacementCells().ToHashSet();

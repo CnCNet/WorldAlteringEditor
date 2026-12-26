@@ -428,7 +428,10 @@ public class ConnectedTileType
         if (cliffSection.KeyExists("Color"))
             color = cliffSection.GetColorValue("Color", Microsoft.Xna.Framework.Color.White);
 
-        return new ConnectedTileType(iniFile, sectionName, cliffName, frontOnly, allowedTheaters, color);
+        return new ConnectedTileType(iniFile, sectionName, cliffName, frontOnly, allowedTheaters, color)
+        {
+            FillInterior = cliffSection.GetListValue("FillInterior", ',', static s => s.Trim())
+        };
     }
 
     private ConnectedTileType(IniFile iniFile, string iniName, string name, bool frontOnly, List<string> allowedTheaters, Color? color)
@@ -460,6 +463,7 @@ public class ConnectedTileType
     public string IniName { get; }
     public string Name { get; }
     public bool FrontOnly { get; }
+    public IReadOnlyList<string> FillInterior { get; private init; }
     public Color? Color { get; set; }
     public List<string> AllowedTheaters { get; set; }
     public List<ConnectedTile> Tiles { get; }

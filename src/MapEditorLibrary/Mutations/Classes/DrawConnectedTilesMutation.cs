@@ -1,3 +1,4 @@
+using MapEditorLibrary.CCEngine;
 using MapEditorLibrary.CCEngine.TileData;
 using MapEditorLibrary.GameMath;
 using MapEditorLibrary.Misc;
@@ -11,10 +12,11 @@ namespace MapEditorLibrary.Mutations.Classes;
 public class DrawConnectedTilesMutation : Mutation
 {
     public DrawConnectedTilesMutation(IMutationTarget mutationTarget, ConnectedTilePlan plan,
-        int randomSeed, byte extraHeight, int? baseLevel = null) : base(mutationTarget)
+        int randomSeed, byte extraHeight, int? baseLevel = null, bool autoFillInterior = false) : base(mutationTarget)
     {
         this.plan = plan ?? throw new ArgumentNullException(nameof(plan));
         this.randomSeed = randomSeed;
+        this.autoFillInterior = autoFillInterior;
 
         var originTile = mutationTarget.Map.GetTile(plan.Origin);
         if (originTile == null)
@@ -31,15 +33,17 @@ public class DrawConnectedTilesMutation : Mutation
         public byte Level;
     }
 
+    private readonly record struct CellPlacement(Point2D Cell, int TileIndex, byte SubTileIndex, byte Height);
+
     private readonly List<ConnectedTileUndoData> undoData = new List<ConnectedTileUndoData>();
     private readonly HashSet<Point2D> affectedCellCoords = new HashSet<Point2D>();
     private readonly ConnectedTilePlan plan;
     private readonly int originLevel;
     private readonly int randomSeed;
-    private (Point2D Cell, int TileIndex, byte SubTileIndex, byte Height)[] cellPlacements;
+    private readonly bool autoFillInterior;
+    private IReadOnlyList<CellPlacement> cellPlacements;
 
-    private IReadOnlyList<(Point2D Cell, int TileIndex, byte SubTileIndex, byte Height)> CellPlacements =>
-        cellPlacements ??= ResolveCellPlacements().ToArray();
+    private IReadOnlyList<CellPlacement> CellPlacements => cellPlacements ??= ResolveCellPlacements();
 
     public IReadOnlyCollection<Point2D> AffectedCellCoords => affectedCellCoords;
     public ConnectedTilePlan Plan => plan;
@@ -80,8 +84,9 @@ public class DrawConnectedTilesMutation : Mutation
         MutationTarget.InvalidateMap();
     }
 
-    private IEnumerable<(Point2D Cell, int TileIndex, byte SubTileIndex, byte Height)> ResolveCellPlacements()
+    private List<CellPlacement> ResolveCellPlacements()
     {
+        var placements = new List<CellPlacement>();
         var random = new Random(randomSeed);
         ConnectedTile lastPlacedTile = null;
         int lastPlacedTileIndex = -1;
@@ -124,7 +129,90 @@ public class DrawConnectedTilesMutation : Mutation
                     continue;
 
                 Point2D cell = placement.Location + new Point2D(i % tileImage.Width, i / tileImage.Width);
-                yield return (cell, tileImage.TileID, (byte)i, subTile.TmpImage.Height);
+                placements.Add(new CellPlacement(cell, tileImage.TileID, (byte)i, subTile.TmpImage.Height));
+            }
+        }
+
+        if (autoFillInterior && plan.Type.FillInterior.Count > 0 && placements.Count > 0 && plan.FacesInward())
+            FillInterior(placements, random);
+
+        return placements;
+    }
+
+    private List<(int TileIndex, byte Height)> GetFillTiles()
+    {
+        var tiles = new List<(int TileIndex, byte Height)>();
+        var theater = MutationTarget.TheaterGraphicsData;
+
+        foreach (string name in plan.Type.FillInterior)
+        {
+            var tileSet = theater.Theater.TileSets.Find(set => set.SetName == name && set.AllowToPlace);
+            if (tileSet == null)
+                continue;
+
+            for (int i = 0; i < tileSet.LoadedTileCount; i++)
+            {
+                var tile = theater.GetTile(tileSet.StartTileIndex + i);
+                if (tile is { Width: 1, Height: 1, SubTileCount: 1 } && tile.GetSubTile(0)?.TmpImage is TmpImage image)
+                    tiles.Add((tile.TileID, image.Height));
+            }
+
+            if (tiles.Count > 0)
+                break;
+        }
+
+        return tiles;
+    }
+
+    private void FillInterior(List<CellPlacement> placements, Random random)
+    {
+        var tiles = GetFillTiles();
+        if (tiles.Count == 0)
+            return;
+
+        // Pad the actual subtile footprint by one cell so the outside is reachable from a single corner.
+        int left = placements.Min(p => p.Cell.X) - 1;
+        int top = placements.Min(p => p.Cell.Y) - 1;
+        int width = placements.Max(p => p.Cell.X) - left + 2;
+        int height = placements.Max(p => p.Cell.Y) - top + 2;
+        var blocked = new bool[width, height];
+
+        foreach (var placement in placements)
+        {
+            if (Map.GetTile(placement.Cell) != null)
+                blocked[placement.Cell.X - left, placement.Cell.Y - top] = true;
+        }
+
+        var outside = new Queue<Point2D>();
+
+        void Visit(int x, int y)
+        {
+            if (x < 0 || y < 0 || x >= width || y >= height || blocked[x, y])
+                return;
+
+            blocked[x, y] = true;
+            outside.Enqueue(new Point2D(x, y));
+        }
+
+        // Use edge neighbors only, so diagonally connected pieces seal the formation.
+        Visit(0, 0);
+        while (outside.TryDequeue(out Point2D cell))
+        {
+            Visit(cell.X - 1, cell.Y);
+            Visit(cell.X + 1, cell.Y);
+            Visit(cell.X, cell.Y - 1);
+            Visit(cell.X, cell.Y + 1);
+        }
+
+        for (int y = 1; y < height - 1; y++)
+        {
+            for (int x = 1; x < width - 1; x++)
+            {
+                if (blocked[x, y])
+                    continue;
+
+                var tile = tiles[random.Next(tiles.Count)];
+                placements.Add(new CellPlacement(new Point2D(left + x, top + y), tile.TileIndex, 0, tile.Height));
             }
         }
     }

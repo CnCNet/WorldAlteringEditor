@@ -63,6 +63,32 @@ public sealed class ConnectedTilePlan
     public IReadOnlyList<ConnectedTilePlacement> Placements { get; }
     public bool IsClosed { get; }
     public bool UsesEndPieces { get; }
+
+    public bool FacesInward()
+    {
+        if (!IsClosed)
+            return false;
+
+        // Follow the actual joins, since the planner can move the seam or turn at a vertex.
+        // In map coordinates a clockwise loop has positive signed area and encloses its right side.
+        static long Cross(Point2D a, Point2D b) => (long)a.X * b.Y - (long)b.X * a.Y;
+
+        Point2D previous = Placements[^1].ExitCoordinates.Value;
+        var first = Placements[0];
+        bool frontFacesRight = ConnectedTilePlanner.FrontFacesRight(previous, first.EntryCoordinates.Value);
+        bool facesRight = first.EntryPoint.Value.Side == ConnectedTileSide.Front ? frontFacesRight : !frontFacesRight;
+        long signedArea = 0;
+
+        foreach (var placement in Placements)
+        {
+            Point2D entry = placement.EntryCoordinates.Value;
+            Point2D exit = placement.ExitCoordinates.Value;
+            signedArea += Cross(previous, entry) + Cross(entry, exit);
+            previous = exit;
+        }
+
+        return facesRight ? signedArea > 0 : signedArea < 0;
+    }
 }
 
 public sealed class ConnectedTilePlanResult
@@ -295,8 +321,10 @@ public static class ConnectedTilePlanner
     /// given path segment. Reversing travel swaps the meaning of the two sides.
     /// </summary>
     public static byte GetStartingDirectionMask(Point2D start, Point2D end) =>
-        Helpers.DirectionFromPoints(start, end) is Direction.NE or Direction.E or Direction.SE or Direction.S
-            ? (byte)0b11110000 : (byte)0b00001111;
+        FrontFacesRight(start, end) ? (byte)0b11110000 : (byte)0b00001111;
+
+    internal static bool FrontFacesRight(Point2D start, Point2D end) =>
+        Helpers.DirectionFromPoints(start, end) is Direction.NE or Direction.E or Direction.SE or Direction.S;
 
     /// <summary>
     /// Plans a connected path. The starting side is relative to the first segment.

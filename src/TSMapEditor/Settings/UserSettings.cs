@@ -92,6 +92,7 @@ public class UserSettings : IniSettings
     public BoolSetting SmartScriptActionCloning { get; } = new BoolSetting(General, nameof(SmartScriptActionCloning), true);
     public BoolSetting SmartScriptActionDefaultValues { get; } = new BoolSetting(General, nameof(SmartScriptActionDefaultValues), true);
     public BoolSetting QuickTriggerParameterSelection { get; } = new BoolSetting(General, nameof(QuickTriggerParameterSelection), true);
+    public BoolSetting AutoFillInteriorFormations { get; } = new BoolSetting(General, nameof(AutoFillInteriorFormations), true);
     public IntSetting AutoSaveInterval { get; } = new IntSetting(General, nameof(AutoSaveInterval), 300);
     public IntSetting SidebarWidth { get; } = new IntSetting(General, nameof(SidebarWidth), 284);
     public IntSetting TileInfoDisplayWidth { get; } = new IntSetting(General, nameof(TileInfoDisplayWidth), -1);

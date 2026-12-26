@@ -92,6 +92,7 @@ public class SettingsPanel : INItializableWindow
     private XNACheckBox chkSmartScriptActionCloning;
     private XNACheckBox chkSmartScriptDefaultValues;
     private XNACheckBox chkQuickTriggerParameterSelection;
+    private XNACheckBox chkAutoFillInteriorFormations;
     private EditorTextBox tbTextEditorPath;
     private XNACheckBox chkEnableMCPServer;
     private EditorNumberTextBox tbMCPServerPort;
@@ -181,6 +182,8 @@ public class SettingsPanel : INItializableWindow
 
         chkQuickTriggerParameterSelection = FindChild<XNACheckBox>(nameof(chkQuickTriggerParameterSelection));
 
+        chkAutoFillInteriorFormations = FindChild<XNACheckBox>(nameof(chkAutoFillInteriorFormations));
+
         tbTextEditorPath = FindChild<EditorTextBox>(nameof(tbTextEditorPath));
 
         chkEnableMCPServer = FindChild<XNACheckBox>(nameof(chkEnableMCPServer));
@@ -238,6 +241,7 @@ public class SettingsPanel : INItializableWindow
         chkSmartScriptActionCloning.Checked = userSettings.SmartScriptActionCloning;
         chkSmartScriptDefaultValues.Checked = userSettings.SmartScriptActionDefaultValues;
         chkQuickTriggerParameterSelection.Checked = userSettings.QuickTriggerParameterSelection;
+        chkAutoFillInteriorFormations.Checked = userSettings.AutoFillInteriorFormations;
 
         tbTextEditorPath.Text = userSettings.TextEditorPath;
 
@@ -271,6 +275,7 @@ public class SettingsPanel : INItializableWindow
         userSettings.SmartScriptActionCloning.UserDefinedValue = chkSmartScriptActionCloning.Checked;
         userSettings.SmartScriptActionDefaultValues.UserDefinedValue = chkSmartScriptDefaultValues.Checked;
         userSettings.QuickTriggerParameterSelection.UserDefinedValue = chkQuickTriggerParameterSelection.Checked;
+        userSettings.AutoFillInteriorFormations.UserDefinedValue = chkAutoFillInteriorFormations.Checked;
 
         userSettings.Theme.UserDefinedValue = ddTheme.SelectedItem.Text;
         if (ddScrollRate.SelectedItem != null)
