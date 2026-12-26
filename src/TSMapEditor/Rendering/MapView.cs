@@ -562,7 +562,7 @@ public class MapView : IMapView, IMapScreenCropper
         InitBatchers();
 
         Map.LocalSizeChanged += (s, e) => InvalidateMapForMinimap();
-        Map.MapHeightChanged += (s, e) => InvalidateMap();
+        Map.MapHeightChanged += (s, e) => LightingChanged();
         Map.Lighting.ColorsRefreshed += (s, e) => Map_LightingColorsRefreshed();
         Map.CellLightingModified += Map_CellLightingModified;
 
