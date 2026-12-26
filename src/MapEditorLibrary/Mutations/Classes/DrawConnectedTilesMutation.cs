@@ -76,12 +76,22 @@ public class DrawConnectedTilesMutation : Mutation
             });
             affectedCellCoords.Add(placement.Cell);
 
-            mapTile.ChangeTileIndex(placement.TileIndex, placement.SubTileIndex);
-            mapTile.Level = (byte)Math.Min(originLevel + placement.Height, Constants.MaxMapHeightLevel);
-            RefreshCellLighting(mapTile);
+            SetTerrain(mapTile, placement.TileIndex, placement.SubTileIndex, GetLevel(placement.Height));
         }
 
         MutationTarget.InvalidateMap();
+    }
+
+    private byte GetLevel(byte height) => (byte)Math.Min(originLevel + height, Constants.MaxMapHeightLevel);
+
+    private void SetTerrain(MapTile tile, int tileIndex, byte subTileIndex, byte level)
+    {
+        // Changing the tile index clears the cached artwork variant, even when only the level changed.
+        if (tile.TileIndex != tileIndex || tile.SubTileIndex != subTileIndex)
+            tile.ChangeTileIndex(tileIndex, subTileIndex);
+
+        tile.Level = level;
+        RefreshCellLighting(tile);
     }
 
     private List<CellPlacement> ResolveCellPlacements()
@@ -133,8 +143,14 @@ public class DrawConnectedTilesMutation : Mutation
             }
         }
 
-        if (autoFillInterior && plan.Type.FillInterior.Count > 0 && placements.Count > 0 && plan.FacesInward())
-            FillInterior(placements, random);
+        bool canRaise = plan.Type.RaiseInterior && !Constants.IsFlatWorld;
+        if (autoFillInterior && plan.IsClosed && placements.Count > 0 && (plan.Type.FillInterior.Count > 0 || canRaise))
+        {
+            if (plan.FacesInward())
+                FillInterior(placements, random);
+            else if (canRaise)
+                RaiseInterior(placements);
+        }
 
         return placements;
     }
@@ -175,6 +191,32 @@ public class DrawConnectedTilesMutation : Mutation
         if (tiles.Count == 0)
             return;
 
+        foreach (Point2D cell in GetInteriorCells(placements))
+        {
+            var tile = tiles[random.Next(tiles.Count)];
+            placements.Add(new CellPlacement(cell, tile.TileIndex, 0, tile.Height));
+        }
+    }
+
+    private void RaiseInterior(List<CellPlacement> placements)
+    {
+        // A single cliff piece can contain only the base or only the top.
+        byte height = placements.Max(placement => placement.Height);
+        if (height == 0)
+            return;
+
+        byte topLevel = GetLevel(height);
+
+        foreach (Point2D cell in GetInteriorCells(placements))
+        {
+            var tile = Map.GetTile(cell);
+            if (tile != null && tile.Level < topLevel)
+                placements.Add(new CellPlacement(cell, tile.TileIndex, tile.SubTileIndex, height));
+        }
+    }
+
+    private IEnumerable<Point2D> GetInteriorCells(IReadOnlyList<CellPlacement> placements)
+    {
         // Pad the actual subtile footprint by one cell so the outside is reachable from a single corner.
         int left = placements.Min(p => p.Cell.X) - 1;
         int top = placements.Min(p => p.Cell.Y) - 1;
@@ -213,11 +255,8 @@ public class DrawConnectedTilesMutation : Mutation
         {
             for (int x = 1; x < width - 1; x++)
             {
-                if (blocked[x, y])
-                    continue;
-
-                var tile = tiles[random.Next(tiles.Count)];
-                placements.Add(new CellPlacement(new Point2D(left + x, top + y), tile.TileIndex, 0, tile.Height));
+                if (!blocked[x, y])
+                    yield return new Point2D(left + x, top + y);
             }
         }
     }
@@ -230,11 +269,7 @@ public class DrawConnectedTilesMutation : Mutation
             var mapTile = MutationTarget.Map.GetTile(data.CellCoords);
 
             if (mapTile != null)
-            {
-                mapTile.ChangeTileIndex(data.TileIndex, data.SubTileIndex);
-                mapTile.Level = data.Level;
-                RefreshCellLighting(mapTile);
-            }
+                SetTerrain(mapTile, data.TileIndex, data.SubTileIndex, data.Level);
         }
 
         undoData.Clear();

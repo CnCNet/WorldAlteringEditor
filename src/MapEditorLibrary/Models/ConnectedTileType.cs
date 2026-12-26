@@ -431,7 +431,8 @@ public class ConnectedTileType
         return new ConnectedTileType(iniFile, sectionName, cliffName, frontOnly, allowedTheaters, color)
         {
             FillInterior = cliffSection.GetListValue("FillInterior", ',', static s => s.Trim()),
-            FillInteriorPassableOnly = cliffSection.GetBooleanValue("FillInteriorPassableOnly", false)
+            FillInteriorPassableOnly = cliffSection.GetBooleanValue("FillInteriorPassableOnly", false),
+            RaiseInterior = cliffSection.GetBooleanValue("RaiseInterior", false)
         };
     }
 
@@ -466,6 +467,7 @@ public class ConnectedTileType
     public bool FrontOnly { get; }
     public IReadOnlyList<string> FillInterior { get; private init; }
     public bool FillInteriorPassableOnly { get; private init; }
+    public bool RaiseInterior { get; private init; }
     public Color? Color { get; set; }
     public List<string> AllowedTheaters { get; set; }
     public List<ConnectedTile> Tiles { get; }
