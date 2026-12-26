@@ -153,8 +153,13 @@ public class DrawConnectedTilesMutation : Mutation
             for (int i = 0; i < tileSet.LoadedTileCount; i++)
             {
                 var tile = theater.GetTile(tileSet.StartTileIndex + i);
-                if (tile is { Width: 1, Height: 1, SubTileCount: 1 } && tile.GetSubTile(0)?.TmpImage is TmpImage image)
-                    tiles.Add((tile.TileID, image.Height));
+                if (tile is not { Width: 1, Height: 1, SubTileCount: 1 } || tile.GetSubTile(0)?.TmpImage is not TmpImage image)
+                    continue;
+
+                if (plan.Type.FillInteriorPassableOnly && Helpers.IsLandTypeImpassable(image.TerrainType))
+                    continue;
+
+                tiles.Add((tile.TileID, image.Height));
             }
 
             if (tiles.Count > 0)
