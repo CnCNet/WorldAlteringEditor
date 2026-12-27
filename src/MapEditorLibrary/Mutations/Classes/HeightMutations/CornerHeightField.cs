@@ -72,7 +72,7 @@ public class CornerHeightField
     public CornerHeightField(Map map, int cellMinX, int cellMinY, int cellMaxX, int cellMaxY)
     {
         this.map = map;
-        rampTileSetStart = map.TheaterInstance.Theater.RampTileSet.StartTileIndex;
+        theater = map.TheaterInstance.Theater;
 
         // A height change can ripple outward by up to MaxMapHeightLevel cells,
         // so pad the region enough for the flood to never reach its edge.
@@ -92,7 +92,7 @@ public class CornerHeightField
     }
 
     private readonly Map map;
-    private readonly int rampTileSetStart;
+    private readonly Theater theater;
 
     private readonly int originX;
     private readonly int originY;
@@ -474,15 +474,17 @@ public class CornerHeightField
                 int oldLevel = cell.Level;
                 cell.Level = (byte)min;
 
+                var groundRampSet = theater.GetGroundRampSet(map.TheaterInstance.GetTileSetId(cell.TileIndex));
+
                 if (rampType == RampType.None)
                 {
                     // Flat ground whose level didn't change keeps its tile.
                     if (tmpImage.RampType != RampType.None || min != oldLevel)
-                        cell.ChangeTileIndex(0, 0);
+                        cell.ChangeTileIndex(groundRampSet.GroundTileSet.StartTileIndex, 0);
                 }
                 else
                 {
-                    cell.ChangeTileIndex(rampTileSetStart + ((int)rampType - 1), 0);
+                    cell.ChangeTileIndex(groundRampSet.RampTileSet.StartTileIndex + ((int)rampType - 1), 0);
                 }
 
                 changedCells.Add(cell);
