@@ -219,6 +219,9 @@ public class MapSetup
                 continue;
 
             var tiles = connectedTileType.Tiles;
+            tiles.RemoveAll(tile => tile.AllowedTheaters.Count > 0 &&
+                !tile.AllowedTheaters.Contains(LoadedMap.LoadedTheaterName, StringComparer.OrdinalIgnoreCase));
+
             if (tiles.Count == 0)
                 throw new INIConfigException($"Connected terrain type {connectedTileType.IniName} has 0 tiles!");
 

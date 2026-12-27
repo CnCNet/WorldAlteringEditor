@@ -31,6 +31,11 @@ public readonly struct TileConnectionPoint
     public Point2D CoordinateOffset { get; init; }
 
     /// <summary>
+    /// Start or end the path at the connecting cell's elevation instead of the tile's base.
+    /// </summary>
+    public bool UseCellHeight { get; init; }
+
+    /// <summary>
     /// Mask of bits determining which way the connection point "faces".
     /// Ordered in the same way as the Directions enum
     /// </summary>
@@ -57,7 +62,7 @@ public readonly struct TileConnectionPoint
     public ConnectedTileSide Side { get; init; }
 
     internal bool SharesEdgeWith(TileConnectionPoint other) =>
-        TypeName != other.TypeName && CoordinateOffset == other.CoordinateOffset &&
+        TypeName != other.TypeName && CoordinateOffset == other.CoordinateOffset && UseCellHeight == other.UseCellHeight &&
         Side == other.Side && ConnectionMask != 0 && ConnectionMask == other.ConnectionMask;
 }
 
@@ -69,6 +74,8 @@ public class ConnectedTile
     {
         Index = index;
         TypeName = iniSection.SectionName.Split('.')[0];
+        AllowedTheaters = iniSection.GetListValue("AllowedTheaters", ',', static s => s.Trim());
+        ManualOnly = iniSection.GetBooleanValue("ManualOnly", false);
 
         string indicesString = iniSection.GetStringValue("TileIndices", null);
         if (indicesString == null || !Regex.IsMatch(indicesString, "^((?:\\d+?,)*(?:\\d+?))$"))
@@ -195,6 +202,7 @@ public class ConnectedTile
                 TypeName = iniSection.GetStringValue($"ConnectionPoint{i}.Type", TypeName).Trim(),
                 ConnectionMask = directions,
                 CoordinateOffset = coords,
+                UseCellHeight = iniSection.GetBooleanValue($"ConnectionPoint{i}.UseCellHeight", false),
                 Side = side,
                 RequiredTiles = requiredTiles,
                 ForbiddenTiles = forbiddenTiles
@@ -228,6 +236,16 @@ public class ConnectedTile
     public string TypeName { get; }
 
     /// <summary>
+    /// Optional restriction for pieces that only exist in some of the type's theaters.
+    /// </summary>
+    public List<string> AllowedTheaters { get; }
+
+    /// <summary>
+    /// Only connect to existing instances of this piece, even if it has just one or two points.
+    /// </summary>
+    public bool ManualOnly { get; }
+
+    /// <summary>
     /// Candidates for the tile set's name.
     /// </summary>
     public List<string> PossibleTileSetNames { get; }
@@ -250,12 +268,12 @@ public class ConnectedTile
     /// <summary>
     /// Whether this tile has one connection point and can cap an open connected-tile path.
     /// </summary>
-    public bool IsEndingPiece => ConnectionPoints.Length == 1;
+    public bool IsEndingPiece => !ManualOnly && ConnectionPoints.Length == 1;
 
     /// <summary>
     /// Whether this tile has two connection points and can be used as a linear path segment.
     /// </summary>
-    public bool IsLinear => ConnectionPoints.Length == 2;
+    public bool IsLinear => !ManualOnly && ConnectionPoints.Length == 2;
 
     /// <summary>
     /// A two-ended tile that changes the connected tile type at a path endpoint.
@@ -266,6 +284,9 @@ public class ConnectedTile
     /// Whether this tile has three or more connection points and can form a junction.
     /// </summary>
     public bool IsJunction => ConnectionPoints.Length >= 3;
+
+    // Both kinds expose their individual branches when placed on the map.
+    internal bool HasSelectableBranches => IsJunction || ManualOnly;
 
     /// <summary>
     /// Set of all relative cell coordinates this tile occupies
@@ -284,6 +305,9 @@ public class ConnectedTile
 
     private (int First, int Second)[] ParseTransitionPairs(IniSection section)
     {
+        if (ManualOnly)
+            throw new INIConfigException($"Connected Tile {section.SectionName} cannot combine ManualOnly with TransitionPairs!");
+
         if (!IsJunction)
             throw new INIConfigException($"Connected Tile {section.SectionName} can only specify TransitionPairs on a junction!");
 
@@ -528,10 +552,10 @@ public class ConnectedTileType
             type.relatedTiles.AddRange(tiles.Where(tile => tile.TypeName != type.IniName &&
                 tile.ConnectionPoints.Any(point => reachable.Contains(point.TypeName))));
 
-            // A junction can accept multiple terrain types on one edge. Include the other
+            // A manual piece can accept multiple terrain types on one edge. Include the other
             // types when checking for occupants, without making them available to draw.
             var sharedTypes = new HashSet<string>();
-            foreach (ConnectedTile junction in type.AnchorTiles.Where(tile => tile.IsJunction))
+            foreach (ConnectedTile junction in type.AnchorTiles.Where(tile => tile.HasSelectableBranches))
             {
                 foreach (TileConnectionPoint point in junction.ConnectionPoints)
                 {

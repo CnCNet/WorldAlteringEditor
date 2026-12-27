@@ -91,12 +91,12 @@ public sealed class ConnectedTileConnectionFinder
     public bool ContainsTile(int tileIndex) => tiles.ContainsKey(tileIndex);
 
     /// <summary>
-    /// Finds the cells that can be clicked to connect to the junction under the cursor.
+    /// Finds the cells that can be clicked to connect to a junction or manual piece under the cursor.
     /// </summary>
     public IEnumerable<Point2D> FindOpenJunctionCells(Point2D cell)
     {
         if (getTerrain(cell) is not TerrainCell terrain || !tiles.TryGetValue(terrain.TileIndex, out var junction) ||
-            !junction.Tile.IsJunction)
+            !junction.Tile.HasSelectableBranches)
             yield break;
 
         Point2D location = cell - junction.Image.GetSubTileCoordOffset(terrain.SubTileIndex).Value;
@@ -115,12 +115,12 @@ public sealed class ConnectedTileConnectionFinder
 
     /// <summary>
     /// Clicking inside a different type's tile selects its nearest compatible end.
-    /// Junctions still require an explicit choice of branch.
+    /// Junctions and manual pieces still require an explicit choice of branch.
     /// </summary>
     public ConnectedTileAnchor? FindTransitionConnection(Point2D cell)
     {
         if (getTerrain(cell) is not TerrainCell terrain || !tiles.TryGetValue(terrain.TileIndex, out var target) ||
-            target.Tile.IsJunction || (target.Tile.TypeName == type.IniName && !target.Tile.IsTransition) ||
+            target.Tile.HasSelectableBranches || (target.Tile.TypeName == type.IniName && !target.Tile.IsTransition) ||
             target.Image.GetSubTileCoordOffset(terrain.SubTileIndex) is not Point2D offset)
             return null;
 
@@ -192,8 +192,9 @@ public sealed class ConnectedTileConnectionFinder
 
             foreach (Probe probe in matches)
             {
-                Point2D location = cell - probe.Tile.ConnectionPoints[probe.PointIndex].CoordinateOffset;
-                int baseLevel = GetBaseLevel(probe.Image, terrain, location);
+                TileConnectionPoint point = probe.Tile.ConnectionPoints[probe.PointIndex];
+                Point2D location = cell - point.CoordinateOffset;
+                int baseLevel = point.UseCellHeight ? terrain.Level : GetBaseLevel(probe.Image, terrain, location);
                 yield return new ConnectedTileAnchor(probe.Tile, location, probe.PointIndex, baseLevel);
             }
         }
@@ -245,7 +246,7 @@ public sealed class ConnectedTileConnectionFinder
                 if (ConnectedTilePlanner.ConnectionPointsMeet(cell, point, neighbor, other.ConnectionPoint))
                     return false;
 
-                if (!anchor.Tile.IsJunction)
+                if (!anchor.Tile.HasSelectableBranches)
                     continue;
 
                 // A matching branch of another type occupies the same physical edge.
