@@ -195,7 +195,9 @@ public sealed class ConnectedTileConnectionFinder
                 TileConnectionPoint point = probe.Tile.ConnectionPoints[probe.PointIndex];
                 Point2D location = cell - point.CoordinateOffset;
                 int baseLevel = point.UseCellHeight ? terrain.Level : GetBaseLevel(probe.Image, terrain, location);
-                yield return new ConnectedTileAnchor(probe.Tile, location, probe.PointIndex, baseLevel);
+                int connectionLevel = Math.Clamp(baseLevel + point.HeightOffset, 0, Constants.MaxMapHeightLevel);
+
+                yield return new ConnectedTileAnchor(probe.Tile, location, probe.PointIndex, connectionLevel);
             }
         }
     }

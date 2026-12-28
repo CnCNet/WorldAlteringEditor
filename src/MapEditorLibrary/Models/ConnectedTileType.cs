@@ -36,6 +36,12 @@ public readonly struct TileConnectionPoint
     public bool UseCellHeight { get; init; }
 
     /// <summary>
+    /// Signed number of levels to add to the tile's base or, when UseCellHeight is set,
+    /// to the connecting cell's elevation. For example, the uphill end of a road slope adds one level.
+    /// </summary>
+    public int HeightOffset { get; init; }
+
+    /// <summary>
     /// Mask of bits determining which way the connection point "faces".
     /// Ordered in the same way as the Directions enum
     /// </summary>
@@ -62,7 +68,8 @@ public readonly struct TileConnectionPoint
     public ConnectedTileSide Side { get; init; }
 
     internal bool SharesEdgeWith(TileConnectionPoint other) =>
-        TypeName != other.TypeName && CoordinateOffset == other.CoordinateOffset && UseCellHeight == other.UseCellHeight &&
+        TypeName != other.TypeName && CoordinateOffset == other.CoordinateOffset &&
+        UseCellHeight == other.UseCellHeight && HeightOffset == other.HeightOffset &&
         Side == other.Side && ConnectionMask != 0 && ConnectionMask == other.ConnectionMask;
 }
 
@@ -177,6 +184,14 @@ public class ConnectedTile
                 _ => throw new INIConfigException($"Connected Tile {iniSection.SectionName} has an invalid ConnectionPoint{i}.Side value: {sideString}!")
             };
 
+            string heightOffsetString = iniSection.GetStringValue($"ConnectionPoint{i}.HeightOffset", "0");
+            if (!int.TryParse(heightOffsetString, NumberStyles.Integer, CultureInfo.InvariantCulture, out int heightOffset) ||
+                heightOffset is < -Constants.MaxMapHeightLevel or > Constants.MaxMapHeightLevel)
+            {
+                throw new INIConfigException($"Connected Tile {iniSection.SectionName} has an invalid ConnectionPoint{i}.HeightOffset value: {heightOffsetString}! " +
+                    $"Expected an integer between {-Constants.MaxMapHeightLevel} and {Constants.MaxMapHeightLevel}.");
+            }
+
             int[] requiredTiles, forbiddenTiles;
 
             var requiredTilesList = iniSection.GetListValue($"ConnectionPoint{i}.RequiredTiles", ',',
@@ -203,6 +218,7 @@ public class ConnectedTile
                 ConnectionMask = directions,
                 CoordinateOffset = coords,
                 UseCellHeight = iniSection.GetBooleanValue($"ConnectionPoint{i}.UseCellHeight", false),
+                HeightOffset = heightOffset,
                 Side = side,
                 RequiredTiles = requiredTiles,
                 ForbiddenTiles = forbiddenTiles
