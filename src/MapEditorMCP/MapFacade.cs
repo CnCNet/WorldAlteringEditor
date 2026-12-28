@@ -537,7 +537,6 @@ internal class MapFacade
                     tileSet.TranslatedName,
                     tileSet.StartTileIndex,
                     tileSet.LoadedTileCount,
-                    tileSet.Only1x1,
                     tilesWithUsableGraphics,
                     tilesWithoutUsableGraphics);
             })
@@ -1578,9 +1577,6 @@ internal class MapFacade
         var brushSize = map.EditorConfig.BrushSizes.Find(bs => bs.Width == brushWidth && bs.Height == brushHeight);
         if (brushSize == null)
             brushSize = new BrushSize(brushWidth, brushHeight);
-
-        if (tileSet.Only1x1 && (brushSize.Width != 1 || brushSize.Height != 1))
-            throw new MapFacadeValidationException($"Tile set '{tileSet.SetName}' only supports a 1x1 brush.");
 
         int tileIndex = tileSet.StartTileIndex + tileIndexInTileSet;
         if (tileIndex < 0 || tileIndex >= mutationTarget.TheaterGraphicsData.TileCount)

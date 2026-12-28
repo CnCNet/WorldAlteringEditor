@@ -59,8 +59,16 @@ public class TileDisplay : XNAPanel
         {
             if (_selectedTile != value)
             {
+                bool resetBrushSize = _selectedTile == null && value != null;
+
                 _selectedTile = value;
                 SelectedTileChanged?.Invoke(this, EventArgs.Empty);
+
+                if (resetBrushSize)
+                {
+                    editorState.BrushSize = map.EditorConfig.BrushSizes.Find(bs => bs.Width == 1 && bs.Height == 1)
+                        ?? throw new InvalidOperationException("1x1 brush size not found.");
+                }
             }
         }
     }

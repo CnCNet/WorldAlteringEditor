@@ -27,7 +27,6 @@ public class TileSet : INIDefineable
     public int NonMarbleMadness { get; set; } = -1;
     public bool AllowTiberium { get; set; }
     public bool AllowToPlace { get; set; } = true;
-    public bool Only1x1 { get; set; }
     public Color? Color { get; set; }
 
     /// <summary>
@@ -50,18 +49,10 @@ public class TileSet : INIDefineable
     public Dictionary<TiberiumType, OverlayType> TiberiumGraphicsOverrides { get; set; }
     public List<(string tiberiumTypeName, string graphicalOverlayName)> ParsedTiberiumGraphicsOverrides { get; set; }
 
-    private static string[] only1x1TileSets = new string[] { "cliffs", "rivers", "shores", "dirt road" };
-
     public void Read(IniSection iniSection)
     {
         ReadPropertiesFromIniSection(iniSection);
         TranslatedName = Translate(this, SetName, SetName);
-
-        foreach (string namepart in only1x1TileSets)
-        {
-            if (SetName != null && SetName.ToLowerInvariant().Contains(namepart))
-                Only1x1 = true;
-        }
 
         const string colorKeyName = "EditorColor";
         if (iniSection.KeyExists(colorKeyName))

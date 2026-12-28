@@ -10,7 +10,6 @@ internal class MapTileSetInfo
         string uiName,
         int startTileIndex,
         int tileCount,
-        bool only1x1,
         List<TileIndexInfo> tilesWithUsableGraphics,
         List<TileIndexInfo> tilesWithoutUsableGraphics)
     {
@@ -19,7 +18,6 @@ internal class MapTileSetInfo
         UIName = uiName;
         StartTileIndex = startTileIndex;
         TileCount = tileCount;
-        Only1x1 = only1x1;
         TilesWithUsableGraphics = tilesWithUsableGraphics;
         TilesWithoutUsableGraphics = tilesWithoutUsableGraphics;
     }
@@ -38,9 +36,6 @@ internal class MapTileSetInfo
 
     [Description("Total number of tile entries in the set, including entries with missing or unusable graphics.")]
     public int TileCount { get; }
-
-    [Description("Whether the editor restricts this tile set to a 1x1 placement brush.")]
-    public bool Only1x1 { get; }
 
     [Description("Number of tile entries that have at least one valid graphical subtile.")]
     public int UsableTileCount => TilesWithUsableGraphics.Count;
