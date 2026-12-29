@@ -468,16 +468,7 @@ public static class Helpers
 
     public static string NormalizePath(string path)
     {
-        if (path.Contains("../") || path.Contains("..\\"))
-        {
-            return Path.GetFullPath(path)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-                .ToUpperInvariant();
-        }
-
-        return Path.GetFullPath(new Uri(path).LocalPath)
-            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
-            .ToUpperInvariant();
+        return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     }
 
     public static Texture2D RenderTextureAsSmaller(Texture2D existingTexture, RenderTarget2D renderTarget, GraphicsDevice graphicsDevice) =>
