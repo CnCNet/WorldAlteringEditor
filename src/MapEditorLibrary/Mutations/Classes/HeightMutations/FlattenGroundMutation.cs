@@ -1,4 +1,5 @@
 using MapEditorLibrary.CCEngine;
+using MapEditorLibrary.CCEngine.TileData;
 using MapEditorLibrary.Configuration;
 using MapEditorLibrary.GameMath;
 using MapEditorLibrary.Models;
@@ -131,12 +132,65 @@ public class FlattenGroundMutation : AlterElevationMutationBase
         return 0;
     }
 
-    private static bool IsCliffTopAtLevel(Map map, MapTile cell, int level)
+    /// <summary>
+    /// Gets the height level of a specific cell.
+    /// Takes Westwood's hacky tunnel tile implementation into account;
+    /// see <see cref="GetHeightLevel(Theater, ITileImage, MapTile)"/>.
+    /// </summary>
+    public static int GetHeightLevel(Map map, MapTile cell)
     {
-        if (cell == null || cell.Level != level || map.IsCellMorphable(cell))
+        return GetHeightLevel(map.TheaterInstance.Theater, map.TheaterInstance.GetTile(cell.TileIndex), cell);
+    }
+
+    /// <summary>
+    /// Gets the height level of a specific tile on a cell.
+    /// Necessary due to Westwood's hacky tunnel tile implementation:
+    /// tunnel entrances have cells that visually look like they belong to height level 4,
+    /// but are actually at height level 0, so we need to detect those cells and act
+    /// like they were at height level 4.
+    /// </summary>
+    public static int GetHeightLevel(Theater theater, ITileImage tile, MapTile cell)
+    {
+        if (theater.TunnelRoofHeight == 0 || tile.SubTileCount == 1)
+            return cell.Level;
+
+        var tileSet = theater.TileSets[tile.TileSetId];
+        if (!tileSet.IsTunnel || tileSet.Morphable)
+            return cell.Level;
+
+        // TS stores the roof at road level. The footprint identifies which edge meets the plateau.
+        // Front entrances end in a separate side piece, which usually already has real height.
+        int index = cell.SubTileIndex;
+        bool onRoof = (tile.Width, tile.Height) switch
+        {
+            (3, 5) => index % tile.Width == tile.Width - 1,
+            (5, 3) => index / tile.Width == tile.Height - 1,
+            (3, 4) => index % tile.Width == 0,
+            (4, 3) => index / tile.Width == 0,
+            (3, 1) or (1, 3) => index == 0,
+            _ => false
+        };
+
+        if (!onRoof || tile.GetSubTile(index).TmpImage.Height > 0)
+            return cell.Level;
+
+        return Math.Min(cell.Level + theater.TunnelRoofHeight, Constants.MaxMapHeightLevel);
+    }
+
+    public static bool IsCliffTopAtLevel(Map map, MapTile cell, int level, bool requireFlat = false)
+    {
+        if (cell == null || map.IsCellMorphable(cell))
             return false;
 
-        return map.TheaterInstance.GetTile(cell.TileIndex).GetSubTile(cell.SubTileIndex).TmpImage.Height > 0;
+        var tile = map.TheaterInstance.GetTile(cell.TileIndex);
+        var tmpImage = tile.GetSubTile(cell.SubTileIndex).TmpImage;
+        if (requireFlat && tmpImage.RampType != RampType.None)
+            return false;
+
+        if (tmpImage.Height > 0)
+            return cell.Level == level;
+
+        return cell.Level < level && GetHeightLevel(map.TheaterInstance.Theater, tile, cell) == level;
     }
 
     private void FlattenGround()

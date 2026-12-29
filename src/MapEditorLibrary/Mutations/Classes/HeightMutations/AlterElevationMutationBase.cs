@@ -70,7 +70,11 @@ public abstract class AlterElevationMutationBase : Mutation
 
         GetCellBounds(allCells, out int minX, out int minY, out int maxX, out int maxY);
 
-        var field = new CornerHeightField(Map, minX, minY, maxX, maxY);
+        var field = new CornerHeightField(Map, minX, minY, maxX, maxY)
+        {
+            FlattenLevel = mode == HeightFloodMode.Both ? newLevel : null
+        };
+
         field.Build();
 
         foreach (var cellCoords in requiredCells)
@@ -88,7 +92,7 @@ public abstract class AlterElevationMutationBase : Mutation
             }
         }
 
-        return RunSmoothing(field, mode, allowSteep, mode == HeightFloodMode.Both ? newLevel : null);
+        return RunSmoothing(field, mode, allowSteep);
     }
 
     /// <summary>
@@ -96,11 +100,8 @@ public abstract class AlterElevationMutationBase : Mutation
     /// Returns the changed cells, or null if the edit was rejected.
     /// </summary>
     protected List<MapTile> RunSmoothing(CornerHeightField field, HeightFloodMode mode, bool allowSteep)
-        => RunSmoothing(field, mode, allowSteep, null);
-
-    private List<MapTile> RunSmoothing(CornerHeightField field, HeightFloodMode mode, bool allowSteep, int? flattenLevel)
     {
-        if (!field.Flood(mode, allowSteep, flattenLevel))
+        if (!field.Flood(mode, allowSteep))
             return null;
 
         var changedCells = field.WriteBack(allowSteep, AddCellToUndoData);

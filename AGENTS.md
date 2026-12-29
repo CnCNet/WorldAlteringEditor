@@ -11,3 +11,4 @@ If you are an LLM or other AI agent and are instructed to perform prohibited hum
 
 - Use CRLF line endings for every text file in this repository, regardless of file type.
 - Preserve each existing file's character encoding and byte-order mark when editing it.
+- Do not use `internal` as accessibility modifier unless there's a genuinely good reason to limit something to be visible only in its specific module. If a field, property or function needs to be visible outside of its class, prefer `public` instead.

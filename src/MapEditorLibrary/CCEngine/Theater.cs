@@ -72,6 +72,9 @@ public class Theater : INIDefineable
     public List<string> PaveConnectToTileSets { get; set; }
     public List<string> GreenConnectToTileSets { get; set; }
 
+    public List<string> TunnelTileSetFiles { get; set; } = new List<string>();
+    public int TunnelRoofHeight { get; set; }
+
     public TheaterIceTileSets IceTileSetInfo { get; private set; }
 
     public List<TileSet> TileSets = new List<TileSet>();
@@ -88,6 +91,9 @@ public class Theater : INIDefineable
     {
         base.ReadPropertiesFromIniSection(iniSection);
 
+        if (TunnelRoofHeight < 0 || TunnelRoofHeight > Constants.MaxMapHeightLevel)
+            throw new INIConfigException($"TunnelRoofHeight for {UIName} must be between 0 and {Constants.MaxMapHeightLevel}.");
+
         TerrainBrushConfigs.Clear();
         for (int i = 0; ; i++)
         {
@@ -100,6 +106,12 @@ public class Theater : INIDefineable
     }
 
     public TileSet FindTileSet(string tileSetName) => TileSets.Find(ts => ts.SetName == tileSetName);
+
+    public void AddTileSet(TileSet tileSet)
+    {
+        tileSet.IsTunnel = TunnelTileSetFiles.Contains(tileSet.FileName, StringComparer.OrdinalIgnoreCase);
+        TileSets.Add(tileSet);
+    }
 
     public void ReadConfigINI(string baseDirectoryPath, CCFileManager ccFileManager)
     {
@@ -123,7 +135,7 @@ public class Theater : INIDefineable
 
             TileSet tileSet = new TileSet(i);
             tileSet.Read(tileSetSection);
-            TileSets.Add(tileSet);
+            AddTileSet(tileSet);
         }
 
         IceTileSetInfo = new TheaterIceTileSets(this, theaterIni);

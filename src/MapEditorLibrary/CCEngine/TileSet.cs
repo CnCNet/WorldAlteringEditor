@@ -29,6 +29,8 @@ public class TileSet : INIDefineable
     public bool AllowToPlace { get; set; } = true;
     public Color? Color { get; set; }
 
+    public bool IsTunnel { get; set; }
+
     /// <summary>
     /// The unique tile ID of the first tile of this tileset.
     /// </summary>

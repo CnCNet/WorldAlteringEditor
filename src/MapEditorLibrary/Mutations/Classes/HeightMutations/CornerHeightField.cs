@@ -91,6 +91,11 @@ public class CornerHeightField
         hasHeight = new bool[pointWidth, pointHeight];
     }
 
+    /// <summary>
+    /// Level to flatten terrain to when building the field, seeding corners and flooding.
+    /// </summary>
+    public int? FlattenLevel { get; init; }
+
     private readonly Map map;
     private readonly int rampTileSetStart;
 
@@ -268,24 +273,22 @@ public class CornerHeightField
     /// Smooths the field so that neighbouring corners differ by no more than the allowed slope.
     /// Returns false if the edit had to be rejected.
     /// </summary>
-    public bool Flood(HeightFloodMode mode, bool allowSteep) => Flood(mode, allowSteep, null);
-
-    internal bool Flood(HeightFloodMode mode, bool allowSteep, int? flattenLevel)
+    public bool Flood(HeightFloodMode mode, bool allowSteep)
     {
         if (mode == HeightFloodMode.Both)
         {
-            if (!FloodPass(HeightFloodMode.Down, allowSteep, flattenLevel))
+            if (!FloodPass(HeightFloodMode.Down, allowSteep))
                 return false;
 
             RequeueAllDone();
 
-            return FloodPass(HeightFloodMode.Up, allowSteep, flattenLevel);
+            return FloodPass(HeightFloodMode.Up, allowSteep);
         }
 
-        return FloodPass(mode, allowSteep, flattenLevel);
+        return FloodPass(mode, allowSteep);
     }
 
-    private bool FloodPass(HeightFloodMode mode, bool allowSteep, int? flattenLevel)
+    private bool FloodPass(HeightFloodMode mode, bool allowSteep)
     {
         while (worklist.Count > 0)
         {
@@ -351,7 +354,7 @@ public class CornerHeightField
                             admMin, admMax);
 
                         // Ground flattened to the cliff top should meet the lip at its full height.
-                        if (bordersMorphable && startHeight == flattenLevel && target > neighborHeight &&
+                        if (bordersMorphable && startHeight == FlattenLevel && target > neighborHeight &&
                             target < startHeight && TouchesCliffTop(nx, ny, startHeight))
                         {
                             target = startHeight;
@@ -512,7 +515,7 @@ public class CornerHeightField
             var cell = map.GetTile(px - CornerOffsets[k].X, py - CornerOffsets[k].Y);
             if (cell != null)
             {
-                height = cell.Level + RampCornerHeights[GetRampIndex(cell)][k];
+                height = GetCornerHeight(cell, k);
                 return true;
             }
         }
@@ -521,14 +524,16 @@ public class CornerHeightField
         return false;
     }
 
-    private int GetRampIndex(MapTile cell)
+    private int GetCornerHeight(MapTile cell, int corner)
     {
-        var subTile = map.TheaterInstance.GetTile(cell.TileIndex).GetSubTile(cell.SubTileIndex);
-        int rampIndex = (int)subTile.TmpImage.RampType;
+        var tile = map.TheaterInstance.GetTile(cell.TileIndex);
+        int rampIndex = (int)tile.GetSubTile(cell.SubTileIndex).TmpImage.RampType;
         if (rampIndex < 0 || rampIndex >= RampCornerHeights.Length)
             rampIndex = 0;
 
-        return rampIndex;
+        int level = FlattenLevel.HasValue ? FlattenGroundMutation.GetHeightLevel(map.TheaterInstance.Theater, tile, cell) : cell.Level;
+
+        return level + RampCornerHeights[rampIndex][corner];
     }
 
     /// <summary>
@@ -545,7 +550,7 @@ public class CornerHeightField
             if (cell == null || map.IsCellMorphable(cell))
                 continue;
 
-            int h = cell.Level + RampCornerHeights[GetRampIndex(cell)][k];
+            int h = GetCornerHeight(cell, k);
             if (h < lo || h > hi)
                 continue;
 
@@ -575,7 +580,7 @@ public class CornerHeightField
             if (map.IsCellMorphable(cell))
                 bordersMorphable = true;
 
-            int h = cell.Level + RampCornerHeights[GetRampIndex(cell)][k];
+            int h = GetCornerHeight(cell, k);
             if (h < min) min = h;
             if (h > max) max = h;
         }
@@ -626,11 +631,7 @@ public class CornerHeightField
         foreach (var offset in CornerOffsets)
         {
             var cell = map.GetTile(px - offset.X, py - offset.Y);
-            if (cell == null || cell.Level != level || map.IsCellMorphable(cell))
-                continue;
-
-            var tmpImage = map.TheaterInstance.GetTile(cell.TileIndex).GetSubTile(cell.SubTileIndex).TmpImage;
-            if (tmpImage.Height > 0 && tmpImage.RampType == RampType.None)
+            if (FlattenGroundMutation.IsCliffTopAtLevel(map, cell, level, requireFlat: true))
                 return true;
         }
 

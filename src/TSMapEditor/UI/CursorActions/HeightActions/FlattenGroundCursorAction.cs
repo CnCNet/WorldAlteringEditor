@@ -41,7 +41,7 @@ public class FlattenGroundCursorAction : CursorAction
             // This is the first cell that the user is holding the cursor on,
             // meaning it's the origin cell that determines the height level
             // that the user wants to assign to other cells
-            desiredHeightLevel = cell.Level;
+            desiredHeightLevel = FlattenGroundMutation.GetHeightLevel(Map, cell);
             return;
         }
 
