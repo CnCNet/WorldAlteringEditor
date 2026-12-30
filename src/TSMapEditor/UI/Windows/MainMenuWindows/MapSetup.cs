@@ -18,16 +18,46 @@ using TSMapEditor.Settings;
 namespace TSMapEditor.UI.Windows.MainMenuWindows;
 
 /// <summary>
-/// Helper class for setting up a map.
+/// Owns temporary resources while initializing a map and loading its theater.
 /// </summary>
-public class MapSetup
+public sealed class MapSetup : IDisposable
 {
     private readonly List<string> mapLoadErrors = new List<string>();
+
+    /// <summary>
+    /// Tutorial lines for the session.
+    /// The map takes ownership of the instance after setup succeeds.
+    /// </summary>
+    private TutorialLines pendingTutorialLines;
+    private bool loadingFiles;
+    private bool disposed;
 
     public Map LoadedMap { get; private set; }
     public CCFileManager FileManager { get; private set; }
 
     public IReadOnlyList<string> MapLoadErrors => mapLoadErrors;
+
+    public void Dispose()
+    {
+        disposed = true;
+        ReleaseTemporaryResources();
+    }
+
+    private void ReleaseTemporaryResources()
+    {
+        EndFileLoading();
+        pendingTutorialLines?.ShutdownFSW();
+        pendingTutorialLines = null;
+    }
+
+    private void EndFileLoading()
+    {
+        if (!loadingFiles)
+            return;
+
+        FileManager.EndMapLoading();
+        loadingFiles = false;
+    }
 
     /// <summary>
     /// Tries to load a map. If successful, returns null. If loading the map
@@ -36,12 +66,14 @@ public class MapSetup
     /// <param name="gameDirectory">The path to the game directory.</param>
     /// <param name="createNew">Whether a new map should be created (instead of loading an existing map).</param>
     /// <param name="existingMapPath">The path to the existing map file to load, if loading an existing map. Can be null if creating a new map.</param>
-    /// <param name="newMapTheater">The theater of the map, if creating a new map.</param>
-    /// <param name="newMapSize">The size of the map, if creating a new map.</param>
+    /// <param name="newMapParameters">The theater, size and starting level when creating a map.</param>
     /// <param name="windowManager">The XNAUI window manager.</param>
-    /// <returns>Null of loading the map was successful, otherwise an error message.</returns>
+    /// <returns>Null if loading the map was successful, otherwise an error message.</returns>
     public string InitializeMap(string gameDirectory, bool createNew, string existingMapPath, CreateNewMapEventArgs newMapParameters, WindowManager windowManager = null)
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        ReleaseTemporaryResources();
         LoadedMap = null;
         mapLoadErrors.Clear();
 
@@ -51,7 +83,7 @@ public class MapSetup
             LogFileLoading = UserSettings.Instance.LogFileLoading
         };
 
-        // Ended once the theater has been loaded
+        loadingFiles = true;
         FileManager.BeginMapLoading();
         FileManager.ReadConfig();
 
@@ -63,7 +95,7 @@ public class MapSetup
             tutorialsPath = Path.Combine(gameDirectory, Constants.TutorialIniPath);
 
         Action<Action> tutorialLinesModifyCallback = windowManager == null ? _ => { } : a => windowManager.AddCallback(a, null);
-        var tutorialLines = new TutorialLines(tutorialsPath, tutorialLinesModifyCallback);
+        pendingTutorialLines = new TutorialLines(tutorialsPath, tutorialLinesModifyCallback);
         var themes = new Themes(IniFileEx.FromPathOrMix(Constants.ThemeIniPath, gameDirectory, FileManager));
         var evaSpeeches = new EvaSpeeches(IniFileEx.FromPathOrMix(Constants.EvaIniPath, gameDirectory, FileManager));
         var sounds = new Sounds(IniFileEx.FromPathOrMix(Constants.SoundIniPath, gameDirectory, FileManager));
@@ -89,9 +121,6 @@ public class MapSetup
             }
             catch (IniParseException ex)
             {
-                tutorialLines.ShutdownFSW();
-                FileManager.EndMapLoading();
-
                 return string.Format(Translate("MapSetup.InitializeMap.IniParseException", 
                     "The selected file does not appear to be a proper map file (INI file). Maybe it's corrupted?" +
                     Environment.NewLine + Environment.NewLine +
@@ -99,9 +128,6 @@ public class MapSetup
             }
             catch (MapLoadException ex)
             {
-                tutorialLines.ShutdownFSW();
-                FileManager.EndMapLoading();
-
                 return string.Format(Translate("MapSetup.InitializeMap.MapLoadException",
                     "Failed to load the selected map file." +
                     Environment.NewLine + Environment.NewLine +
@@ -109,7 +135,7 @@ public class MapSetup
             }
         }
 
-        map.Rules.TutorialLines = tutorialLines;
+        map.Rules.TutorialLines = pendingTutorialLines;
         map.Rules.Themes = themes;
         map.Rules.Speeches = evaSpeeches;
         map.Rules.Sounds = sounds;
@@ -125,6 +151,11 @@ public class MapSetup
 
     private Theater InitTheater()
     {
+        ObjectDisposedException.ThrowIf(disposed, this);
+
+        if (LoadedMap == null)
+            throw new InvalidOperationException("Cannot load theater before a map has been initialized.");
+
         Theater theater = LoadedMap.EditorConfig.Theaters.Find(t => t.UIName.Equals(LoadedMap.TheaterName, StringComparison.InvariantCultureIgnoreCase));
         if (theater == null)
             throw new InvalidOperationException("Theater of map not found: " + LoadedMap.TheaterName);
@@ -140,29 +171,30 @@ public class MapSetup
         return theater;
     }
 
+    private void FinishTheaterLoading(ITheater theater)
+    {
+        LoadedMap.TheaterInstance = theater;
+        FillConnectedTileFoundations(theater);
+
+        MapLoader.MapLoadErrors.Clear();
+        MapLoader.MapLoadErrors.AddRange(mapLoadErrors);
+        MapLoader.PostCheckMap(LoadedMap, theater);
+        mapLoadErrors.Clear();
+        mapLoadErrors.AddRange(MapLoader.MapLoadErrors);
+
+        // Release the MIX files before initializing the editor UI.
+        EndFileLoading();
+    }
+
     /// <summary>
     /// Loads the theater graphics for the last-loaded map.
     /// </summary>
     /// <param name="windowManager">The window manager.</param>
     public void LoadTheaterGraphics(WindowManager windowManager)
     {
-        if (LoadedMap == null)
-            throw new InvalidOperationException("Cannot load theater graphics before a map has been initialized.");
-
         Theater theater = InitTheater();
-
-        TheaterGraphics theaterGraphics = new TheaterGraphics(windowManager.GraphicsDevice, theater, FileManager, LoadedMap.Rules);
-        LoadedMap.TheaterInstance = theaterGraphics;
-        FillConnectedTileFoundations(theaterGraphics);
-
-        MapLoader.MapLoadErrors.Clear();
-        MapLoader.MapLoadErrors.AddRange(mapLoadErrors);
-
-        MapLoader.PostCheckMap(LoadedMap, theaterGraphics);
-        mapLoadErrors.Clear();
-        mapLoadErrors.AddRange(MapLoader.MapLoadErrors);
-
-        FileManager.EndMapLoading();
+        var theaterGraphics = new TheaterGraphics(windowManager.GraphicsDevice, theater, FileManager, LoadedMap.Rules);
+        FinishTheaterLoading(theaterGraphics);
 
         EditorGraphics editorGraphics = new EditorGraphics();
 
@@ -170,6 +202,7 @@ public class MapSetup
 
         var uiManager = new UIManager(windowManager, LoadedMap, theaterGraphics, editorGraphics);
         windowManager.AddAndInitializeControl(uiManager);
+        pendingTutorialLines = null;
 
         const int margin = 60;
         string errorList = string.Join("\r\n\r\n", mapLoadErrors);
@@ -197,25 +230,11 @@ public class MapSetup
     /// </summary>
     public void LoadNonGraphicalTheater()
     {
-        if (LoadedMap == null)
-            throw new InvalidOperationException("Cannot load theater before a map has been initialized.");
-
         Theater theater = InitTheater();
-
-        TheaterTileData theaterTileData = new TheaterTileData(theater, FileManager, LoadedMap.Rules);
-        LoadedMap.TheaterInstance = theaterTileData;
-        FillConnectedTileFoundations(theaterTileData);
-
-        MapLoader.MapLoadErrors.Clear();
-        MapLoader.MapLoadErrors.AddRange(mapLoadErrors);
-
-        MapLoader.PostCheckMap(LoadedMap, theaterTileData);
-        mapLoadErrors.Clear();
-        mapLoadErrors.AddRange(MapLoader.MapLoadErrors);
-
-        FileManager.EndMapLoading();
-
+        var theaterTileData = new TheaterTileData(theater, FileManager, LoadedMap.Rules);
+        FinishTheaterLoading(theaterTileData);
         LoadedMap.EditorConfig.PostTheaterInit(LoadedMap.Rules);
+        pendingTutorialLines = null;
     }
 
     /// <summary>

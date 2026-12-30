@@ -547,7 +547,7 @@ class UIManager : XNAControl, IWindowParentControl
         mapFileWatcher.StopWatching();
 
         bool createNew = loadMapFilePath == null;
-        var mapSetup = new MapSetup();
+        using var mapSetup = new MapSetup();
 
         string error = mapSetup.InitializeMap(UserSettings.Instance.GameDirectory, createNew,
             loadMapFilePath,

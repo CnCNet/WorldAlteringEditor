@@ -21,8 +21,17 @@ public class TutorialLines
     {
         this.iniPath = iniPath;
         this.modifyEventCallback = modifyEventCallback;
-        SetUpFSW();
-        Read();
+
+        try
+        {
+            SetUpFSW();
+            Read();
+        }
+        catch
+        {
+            ShutdownFSW();
+            throw;
+        }
     }
 
     private readonly string iniPath;

@@ -33,8 +33,6 @@ class MixFile
 
     private int bodyOffset;
 
-    private Stream stream;
-
     /// <summary>
     /// The MIX file that this MIX file resides in, if any.
     /// </summary>
@@ -61,27 +59,21 @@ class MixFile
             throw new InvalidOperationException("Can't parse from a file when the MIX file is inside another MIX file.");
 
         FilePath = path;
-
-        using (FileStream fileStream = File.OpenRead(path))
-        {
-            Parse(fileStream);
-        }
+        Parse();
     }
 
     /// <summary>
-    /// Reads MIX file entry information from a stream.
+    /// Reads the MIX file header.
     /// </summary>
-    /// <param name="stream">The stream. Can be null for MIX files that
-    /// reside inside another MIX file.</param>
-    public void Parse(Stream stream = null)
+    public void Parse()
     {
-        if (masterMix != null)
-        {
-            masterMix.OpenFile();
-            stream = this.stream = masterMix.stream;
-            stream.Position = mixStartOffset;
-        }
+        using var stream = File.OpenRead(GetRootMix().FilePath);
+        stream.Position = mixStartOffset;
+        ReadIndex(stream);
+    }
 
+    private void ReadIndex(Stream stream)
+    {
         if (stream.Length < INDEX_POSITION)
             return;
 
@@ -121,9 +113,6 @@ class MixFile
             stream.ReadExactly(buffer, 0, MixFileEntry.SIZE_OF_FILE_ENTRY);
             entries.Add(new MixFileEntry(buffer));
         }
-
-        if (masterMix != null)
-            masterMix.CloseFile();
     }
 
     /// <summary>
@@ -135,25 +124,6 @@ class MixFile
         return new List<MixFileEntry>(entries);
     }
 
-    /// <summary>
-    /// Opens the MIX file for performing one or more read operations.
-    /// </summary>
-    public void OpenFile()
-    {
-        if (masterMix != null)
-        {
-            masterMix.OpenFile();
-            this.stream = masterMix.stream;
-            return;
-        }
-
-        if (FilePath == null)
-            throw new MixParseException("No MIX file path defined!");
-
-        if (stream == null || !stream.CanRead)
-            stream = File.OpenRead(FilePath);
-    }
-
     public MixFileEntry? GetEntry(uint id)
     {
         int index = entries.FindIndex(e => e.Identifier == id);
@@ -161,14 +131,6 @@ class MixFile
             return null;
 
         return entries[index];
-    }
-
-    /// <summary>
-    /// Closes the MIX file.
-    /// </summary>
-    public void CloseFile()
-    {
-        stream.Close();
     }
 
     /// <summary>

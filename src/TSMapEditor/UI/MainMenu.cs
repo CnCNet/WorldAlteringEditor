@@ -330,7 +330,7 @@ public class MainMenu : EditorWindow
         ClearCreateNewMapWindow(createNewMapWindow);
         Parent.RemoveChild(this);
 
-        var mapSetup = new MapSetup();
+        using var mapSetup = new MapSetup();
         string error = mapSetup.InitializeMap(gameDirectory, true, null, e, WindowManager);
         if (!string.IsNullOrWhiteSpace(error))
             throw new InvalidOperationException("Failed to create new map! Returned error message: " + error);
@@ -578,7 +578,7 @@ public class MainMenu : EditorWindow
 
     private void LoadMap(string mapPath)
     {
-        var mapSetup = new MapSetup();
+        using var mapSetup = new MapSetup();
         string error = mapSetup.InitializeMap(gameDirectory, false, mapPath, null, WindowManager);
 
         if (error == null)
