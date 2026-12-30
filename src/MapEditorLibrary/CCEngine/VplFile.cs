@@ -1,4 +1,4 @@
-﻿using CNCMaps.FileFormats.VirtualFileSystem;
+﻿using MapEditorLibrary.Models.MapFormat;
 
 namespace MapEditorLibrary.CCEngine;
 
@@ -22,7 +22,7 @@ public class VplFile : VirtualFile
     }
 
 
-    public VplFile(byte[] buffer, string filename = "") : base(new MemoryStream(buffer), filename, true)
+    public VplFile(byte[] buffer, string filename = "") : base(buffer, filename)
     {
         Parse();
     }
@@ -41,8 +41,8 @@ public class VplFile : VirtualFile
         lastRemap = ReadUInt32();
         numSections = ReadUInt32();
         unknown = ReadUInt32();
-        var pal = Read(768);
-        // palette = new Palette(pal, "voxels.vpl");
+        Seek(768, SeekOrigin.Current); // Skip the palette
+
         for (uint i = 0; i < numSections; i++)
             lookupSections.Add(Read(256));
     }

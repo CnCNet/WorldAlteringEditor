@@ -1,4 +1,4 @@
-﻿using CNCMaps.FileFormats.VirtualFileSystem;
+﻿using MapEditorLibrary.Models.MapFormat;
 using Microsoft.Xna.Framework;
 
 namespace MapEditorLibrary.CCEngine;
@@ -41,15 +41,14 @@ public class HvaFile : VirtualFile
         Initialize();
     }
 
-    public HvaFile(byte[] buffer, string filename = "") : base(new MemoryStream(buffer), filename, true)
+    public HvaFile(byte[] buffer, string filename = "") : base(buffer, filename)
     {
         Initialize();
     }
 
     private void Initialize()
     {
-        Seek(0, SeekOrigin.Begin);
-        ReadCString(16); // filename
+        Seek(16, SeekOrigin.Begin); // Skip the filename.
         NumFrames = ReadInt32();
         int numSections = ReadInt32();
         Sections = new List<Section>(numSections);

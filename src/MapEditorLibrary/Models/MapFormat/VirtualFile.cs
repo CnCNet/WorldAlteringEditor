@@ -1,25 +1,30 @@
-﻿using System.Text;
+﻿// Virtual file class, originally imported from zzattack's CnC Map Renderer project, since renamed to ccmaps-net.
+// Licensed under GPL-3.0.
+// https://raw.githubusercontent.com/zzattack/ccmaps-net/refs/heads/main/CNCMaps.FileFormats/VirtualFileSystem/VirtualFile.cs
 
-// Intentionally has different namespace from folder structure due to being imported code
-#pragma warning disable IDE0130 // Namespace does not match folder structure
-namespace CNCMaps.FileFormats.VirtualFileSystem;
-#pragma warning restore IDE0130 // Namespace does not match folder structure
+// Since then, significantly modified in the World-Altering Editor.
 
+using System.Buffers.Binary;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace MapEditorLibrary.Models.MapFormat;
 
 /// <summary>
-/// Virtual file class
+/// Virtual file.
+/// A read-only view of a byte array or a region of a seekable stream.
 /// </summary>
 public class VirtualFile : Stream
 {
+    private readonly bool isBuffered;
+    private byte[] buffer;
+
     public Stream BaseStream { get; protected internal set; }
     protected int BaseOffset;
     protected long Size;
     protected long Pos;
     public virtual string FileName { get; set; }
-
-    byte[] buff;
-    readonly bool isBuffered;
-    bool isBufferInitialized;
 
     public VirtualFile(Stream baseStream, string filename, int baseOffset, long fileSize, bool isBuffered = false)
     {
@@ -31,206 +36,146 @@ public class VirtualFile : Stream
     }
 
     public VirtualFile(Stream baseStream, string filename = "", bool isBuffered = false)
+        : this(baseStream, filename, 0, baseStream.Length, isBuffered)
+    { }
+
+    /// <summary>
+    /// Constructs a new virtual file.
+    ///
+    /// Uses the supplied array directly. Changes to its contents are visible to subsequent reads.
+    /// </summary>
+    public VirtualFile(byte[] buffer, string filename = "", bool isBuffered = true)
+        : this(new MemoryStream(buffer), filename, isBuffered)
     {
-        BaseStream = baseStream;
-        BaseOffset = 0;
-        Size = baseStream.Length;
-        this.isBuffered = isBuffered;
-        FileName = filename;
+        if (isBuffered)
+            this.buffer = buffer;
     }
 
     public override bool CanRead => Pos < Size;
-
     public override bool CanWrite => false;
-
+    public override bool CanSeek => true;
     public override long Length => Size;
+    public long Remaining => Size - Pos;
+    public bool Eof => Remaining <= 0;
 
-    public override void Flush()
+    public override void Flush() { }
+
+    private byte[] LoadBuffer()
     {
+        BaseStream.Position = BaseOffset;
 
+        var data = new byte[Size];
+        BaseStream.ReadAtLeast(data, data.Length, throwOnEndOfStream: false);
+
+        return data;
     }
 
-    public override int Read(byte[] buffer, int offset, int count)
+    private ReadOnlySpan<byte> ReadFromBuffer(int count)
     {
-        count = Math.Min(count, (int)(Length - Position));
+        var data = buffer.AsSpan((int)Pos, count);
+        Pos += count;
+
+        return data;
+    }
+
+    public override int Read(Span<byte> destination)
+    {
+        if (Eof || destination.IsEmpty)
+            return 0;
+
+        int count = (int)Math.Min(Remaining, destination.Length);
         if (isBuffered)
         {
-            if (!isBufferInitialized)
-                InitBuffer();
+            buffer ??= LoadBuffer();
+            ReadFromBuffer(count).CopyTo(destination);
 
-            Array.Copy(buff, Pos, buffer, offset, count);
+            return count;
         }
-        else
-        {
-            // ensure
-            BaseStream.Position = BaseOffset + Pos;
-            BaseStream.Read(buffer, offset, count);
-        }
-        Pos += count;
-        return count;
+
+        SyncBaseStreamPosition();
+        int bytesRead = BaseStream.Read(destination[..count]);
+        Pos += bytesRead;
+
+        return bytesRead;
     }
 
-    public string ReadCString(int count)
-    {
-        var arr = Read(count);
-        var sb = new StringBuilder();
-        int i = 0;
-        while (i < count && arr[i] != 0)
-            sb.Append((char)arr[i++]);
-        return sb.ToString();
-    }
+    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
-    public unsafe int Read(byte* buffer, int count)
-    {
-        count = Math.Min(count, (int)(Length - Position));
-        if (isBuffered)
-        {
-            if (!isBufferInitialized)
-                InitBuffer();
+    public unsafe int Read(byte* buffer, int count) => Read(new Span<byte>(buffer, count));
 
-            for (int i = 0; i < count; i++)
-                *buffer++ = buff[Pos + i];
-        }
-        else
-        {
-            // ensure
-            BaseStream.Position = BaseOffset + Pos;
-            byte[] rbuff = new byte[count];
-            BaseStream.Read(rbuff, 0, count);
-            for (int i = 0; i < count; i++)
-                *buffer++ = rbuff[i];
-        }
-        Pos += count;
-        return count;
-    }
-
-    private void InitBuffer()
+    /// <summary>
+    /// Reads the given span's worth of data from the stream.
+    /// Callers should supply zero-initialized storage so short fields stay zero-padded at EOF. 
+    /// </summary>
+    private void ReadPadded(Span<byte> destination)
     {
-        // ensure
-        BaseStream.Position = BaseOffset + Pos;
-        buff = new byte[Size];
-        BaseStream.Read(buff, 0, (int)Size);
-        isBufferInitialized = true;
+        ReadAtLeast(destination, destination.Length, throwOnEndOfStream: false);
     }
 
     public byte[] Read(int numBytes)
     {
-        var ret = new byte[numBytes];
-        Read(ret, 0, numBytes);
-        return ret;
+        var data = new byte[numBytes];
+        ReadPadded(data);
+
+        return data;
     }
 
     public sbyte[] ReadSigned(int numBytes)
     {
-        var b = new byte[numBytes];
-        Read(b, 0, numBytes);
-        sbyte[] ret = new sbyte[numBytes];
-        Buffer.BlockCopy(b, 0, ret, 0, b.Length);
-        return ret;
+        var data = new sbyte[numBytes];
+        ReadPadded(MemoryMarshal.AsBytes(data.AsSpan()));
+
+        return data;
     }
 
-    public new byte ReadByte()
+    public string ReadCString(int count)
     {
-        return ReadUInt8();
+        ReadOnlySpan<byte> data = buffer != null && Remaining >= count ? ReadFromBuffer(count) : Read(count);
+        int terminator = data.IndexOf((byte)0);
+
+        return Encoding.Latin1.GetString(terminator < 0 ? data : data[..terminator]);
     }
 
-    public sbyte ReadSByte()
+    private T ReadValue<T>() where T : unmanaged
     {
-        return unchecked((sbyte)ReadUInt8());
+        int size = Unsafe.SizeOf<T>();
+        if (buffer != null && Remaining >= size)
+            return MemoryMarshal.Read<T>(ReadFromBuffer(size));
+
+        return ReadPaddedValue<T>();
     }
 
-    /// <summary>
-    /// Allows reading values from the buffer without allocating an array for each of them.
-    /// </summary>
-    private bool TryTakeFromBuffer(int count, out int start)
+    private T ReadPaddedValue<T>() where T : unmanaged
     {
-        if (isBuffered && Pos + count <= Size)
-        {
-            if (!isBufferInitialized)
-                InitBuffer();
+        // Read directly into the local value's storage.
+        T value = default;
+        ReadPadded(MemoryMarshal.AsBytes(new Span<T>(ref value)));
 
-            start = (int)Pos;
-            Pos += count;
-
-            return true;
-        }
-
-        start = 0;
-        return false;
+        return value;
     }
 
-    public byte ReadUInt8()
-    {
-        if (TryTakeFromBuffer(sizeof(byte), out int start))
-            return buff[start];
-
-        return Read(1)[0];
-    }
-
-    public int ReadInt32()
-    {
-        if (TryTakeFromBuffer(sizeof(Int32), out int start))
-            return BitConverter.ToInt32(buff, start);
-
-        return BitConverter.ToInt32(Read(sizeof(Int32)), 0);
-    }
-
-    public uint ReadUInt32()
-    {
-        if (TryTakeFromBuffer(sizeof(UInt32), out int start))
-            return BitConverter.ToUInt32(buff, start);
-
-        return BitConverter.ToUInt32(Read(sizeof(UInt32)), 0);
-    }
-
-    public short ReadInt16()
-    {
-        if (TryTakeFromBuffer(sizeof(Int16), out int start))
-            return BitConverter.ToInt16(buff, start);
-
-        return BitConverter.ToInt16(Read(sizeof(Int16)), 0);
-    }
-
-    public ushort ReadUInt16()
-    {
-        if (TryTakeFromBuffer(sizeof(UInt16), out int start))
-            return BitConverter.ToUInt16(buff, start);
-
-        return BitConverter.ToUInt16(Read(sizeof(UInt16)), 0);
-    }
-
-    public float ReadFloat()
-    {
-        if (TryTakeFromBuffer(sizeof(Single), out int start))
-            return BitConverter.ToSingle(buff, start);
-
-        return BitConverter.ToSingle(Read(sizeof(Single)), 0);
-    }
-
-    public float ReadFloat2()
-    {
-        var ori = Read(sizeof(Single)).ToList();
-        byte[] rev = new[] { ori[3], ori[2], ori[1], ori[0] };
-        return BitConverter.ToSingle(rev, 0);
-    }
-
-    public double ReadDouble()
-    {
-        if (TryTakeFromBuffer(sizeof(Double), out int start))
-            return BitConverter.ToDouble(buff, start);
-
-        return BitConverter.ToDouble(Read(sizeof(Double)), 0);
-    }
+    public new byte ReadByte() => ReadUInt8();
+    public byte ReadUInt8() => ReadValue<byte>();
+    public sbyte ReadSByte() => ReadValue<sbyte>();
+    public int ReadInt32() => ReadValue<int>();
+    public uint ReadUInt32() => ReadValue<uint>();
+    public short ReadInt16() => ReadValue<short>();
+    public ushort ReadUInt16() => ReadValue<ushort>();
+    public float ReadFloat() => ReadValue<float>();
+    public float ReadFloat2() => BitConverter.Int32BitsToSingle(BinaryPrimitives.ReverseEndianness(ReadInt32()));
+    public double ReadDouble() => ReadValue<double>();
 
     public override void Write(byte[] buffer, int offset, int count)
     {
         throw new NotSupportedException();
     }
 
-    public void Dispose()
+    protected override void Dispose(bool disposing)
     {
-        base.Close();
-        BaseStream?.Close();
+        if (disposing)
+            BaseStream.Dispose();
+
+        base.Dispose(disposing);
     }
 
     public override void SetLength(long value)
@@ -240,31 +185,21 @@ public class VirtualFile : Stream
 
     public override long Position
     {
-        get
-        {
-            return Pos;
-        }
+        get => Pos;
         set
         {
             Pos = value;
-            if (!isBuffered && Pos + BaseOffset != BaseStream.Position)
-                BaseStream.Seek(Pos + BaseOffset, SeekOrigin.Begin);
+
+            if (!isBuffered)
+                SyncBaseStreamPosition();
         }
     }
 
-    public long Remaining
+    private void SyncBaseStreamPosition()
     {
-        get { return Length - Pos; }
-    }
-
-    public bool Eof
-    {
-        get { return Remaining <= 0; }
-    }
-
-    public override bool CanSeek
-    {
-        get { return true; }
+        long position = BaseOffset + Pos;
+        if (BaseStream.Position != position)
+            BaseStream.Position = position;
     }
 
     public override long Seek(long offset, SeekOrigin origin)
@@ -281,11 +216,9 @@ public class VirtualFile : Stream
                 Position = Length - offset;
                 break;
         }
+
         return Position;
     }
 
-    public override string ToString()
-    {
-        return FileName;
-    }
+    public override string ToString() => FileName;
 }

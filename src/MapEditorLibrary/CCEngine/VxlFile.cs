@@ -1,4 +1,4 @@
-﻿using CNCMaps.FileFormats.VirtualFileSystem;
+﻿using MapEditorLibrary.Models.MapFormat;
 using Microsoft.Xna.Framework;
 using System.Diagnostics;
 
@@ -32,7 +32,7 @@ public class VxlFile : VirtualFile
         Initialize();
     }
 
-    public VxlFile(byte[] buffer, string filename = "") : base(new MemoryStream(buffer), filename, true)
+    public VxlFile(byte[] buffer, string filename = "") : base(buffer, filename)
     {
         Initialize();
     }
@@ -90,10 +90,8 @@ public class VxlFile : VirtualFile
             BodySize = vxlFile.ReadUInt32();
             PaletteRemapStart = vxlFile.ReadByte();
             PaletteRemapEnd = vxlFile.ReadByte();
-            var pal = vxlFile.Read(768);
-            // Palette = new Palette(pal, "voxel palette");
+            vxlFile.Seek(768, SeekOrigin.Current); // Skip the palette
         }
-
     };
 
     // Models can have tens of thousands of voxels, so avoid a heap allocation for each of them.
