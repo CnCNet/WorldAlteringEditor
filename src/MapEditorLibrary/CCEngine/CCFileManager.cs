@@ -1,6 +1,7 @@
 using MapEditorLibrary.Misc;
 using Rampastring.Tools;
 using System.Collections.Concurrent;
+using System.Text;
 
 namespace MapEditorLibrary.CCEngine;
 
@@ -28,7 +29,8 @@ public class CCFileManager
     public List<CsfFile> CsfFiles { get; } = new();
 
     /// <summary>
-    /// The names of the files in each search directory. Null when a map is not being loaded.
+    /// File names by search directory during map loading. A null entry means the directory
+    /// cannot be listed and must be searched by name.
     /// </summary>
     private ConcurrentDictionary<string, HashSet<string>> directoryListings;
 
@@ -38,7 +40,7 @@ public class CCFileManager
     /// </summary>
     public void BeginMapLoading()
     {
-        directoryListings = new ConcurrentDictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        directoryListings = new ConcurrentDictionary<string, HashSet<string>>(StringComparer.Ordinal);
 
         foreach (MixFile mixFile in mixFiles)
             mixFile.KeepOpen();
@@ -52,21 +54,29 @@ public class CCFileManager
             mixFile.StopKeepingOpen();
     }
 
-    private bool LooseFileExists(string directory, string fileName)
+    private static bool CanUseDirectoryListing(string fileName)
     {
-        // The listings don't include files in subdirectories
-        if (directoryListings == null || Path.GetFileName(fileName) != fileName)
-            return File.Exists(Path.Combine(directory, fileName));
-
-        return directoryListings.GetOrAdd(directory, ListDirectory).Contains(fileName);
+        // Only top-level names are listed. Let the file system resolve short names (e.g. ARTWOR~1.SHP),
+        // trailing dots and spaces, and Unicode casing that can differ from OrdinalIgnoreCase.
+        return Path.GetFileName(fileName) == fileName && Ascii.IsValid(fileName) &&
+            !fileName.Contains('~') && !fileName.EndsWith('.') && !fileName.EndsWith(' ');
     }
 
-    private static HashSet<string> ListDirectory(string directory)
+    private static HashSet<string> TryListDirectory(string directory)
     {
-        if (!Directory.Exists(directory))
+        try
+        {
+            return Directory.EnumerateFiles(directory).Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (DirectoryNotFoundException)
+        {
             return new HashSet<string>();
-
-        return Directory.EnumerateFiles(directory).Select(Path.GetFileName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            // A directory can allow access to individual files without allowing enumeration.
+            return null;
+        }
     }
 
     public void ReadConfig()
@@ -155,23 +165,13 @@ public class CCFileManager
     /// <returns>True if the MIX file was successfully loaded, otherwise false.</returns>
     private bool LoadMixFromDirectories(string name)
     {
-        string searchDir = null;
-
-        foreach (string dir in searchDirectories)
-        {
-            if (LooseFileExists(dir, name))
-            {
-                searchDir = dir;
-                break;
-            }
-        }
-
-        if (searchDir == null)
+        string mixPath = FindFileFromDirectories(name);
+        if (mixPath == null)
             return false;
 
-        Logger.Log("Loading MIX file " + name + " from " + searchDir);
+        Logger.Log("Loading MIX file " + name + " from " + Path.GetDirectoryName(mixPath));
         var mixFile = new MixFile();
-        mixFile.Parse(Path.Combine(searchDir, name));
+        mixFile.Parse(mixPath);
         AddMix(mixFile);
 
         return true;
@@ -277,10 +277,21 @@ public class CCFileManager
     /// <param name="fileName">The name of the file to look for.</param>
     public string FindFileFromDirectories(string fileName)
     {
+        bool useListings = directoryListings != null && CanUseDirectoryListing(fileName);
+
         foreach (string searchDirectory in searchDirectories)
         {
-            if (LooseFileExists(searchDirectory, fileName))
-                return Path.Combine(searchDirectory, fileName);
+            if (useListings)
+            {
+                var files = directoryListings.GetOrAdd(searchDirectory, TryListDirectory);
+                if (files != null && !files.Contains(fileName))
+                    continue;
+            }
+
+            // A listed file may have disappeared or have different casing on a case-sensitive file system.
+            string path = Path.Combine(searchDirectory, fileName);
+            if (File.Exists(path))
+                return path;
         }
 
         return null;
@@ -291,15 +302,13 @@ public class CCFileManager
         if (LogFileLoading)
             Logger.Log("Loading file " + name);
 
-        foreach (string searchDirectory in searchDirectories)
+        string looseFilePath = FindFileFromDirectories(name);
+        if (looseFilePath != null)
         {
-            if (LooseFileExists(searchDirectory, name))
-            {
-                if (LogFileLoading)
-                    Logger.Log("    File found from " + searchDirectory);
+            if (LogFileLoading)
+                Logger.Log("    File found from " + Path.GetDirectoryName(looseFilePath));
 
-                return File.ReadAllBytes(Path.Combine(searchDirectory, name));
-            }
+            return File.ReadAllBytes(looseFilePath);
         }
 
         uint id = MixFile.GetFileID(name);
