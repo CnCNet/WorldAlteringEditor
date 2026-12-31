@@ -1,4 +1,4 @@
-﻿using CNCMaps.FileFormats.VirtualFileSystem;
+﻿using MapEditorLibrary.Models.MapFormat;
 
 // Intentionally has different namespace from folder structure due to being imported code
 #pragma warning disable IDE0130 // Namespace does not match folder structure
@@ -45,7 +45,7 @@ public class Format5
     public static byte[] Encode(byte[] source, int format)
     {
         var dest = new byte[source.Length * 2];
-        var src = new MemoryFile(source);
+        using var src = new VirtualFile(source);
 
         int w = 0;
         while (!src.Eof)
