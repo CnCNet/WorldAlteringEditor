@@ -106,5 +106,7 @@ public class CloneObjectMutation : Mutation
                 Map.RemoveCellTagFrom(clonePosition);
                 break;
         }
+
+        MutationTarget.AddRefreshPoint(clonePosition);
     }
 }
